@@ -12,7 +12,11 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/**/*.test.ts'",
     "test:zotero": "node scripts/test-zotero.mjs",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "service": "sh service/start.sh",
+    "test:remote": "node --test 'test/remote/**/*.test.ts'",
+    "qualify:remote": "node service/qualify.ts",
+    "test:remote:zotero": "node scripts/remote-zotero.mjs"
   },
   "devDependencies": {
     "@types/katex": "^0.16.8",

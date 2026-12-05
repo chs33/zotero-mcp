@@ -203,11 +203,30 @@ export function settingsView(host: SettingsHost, o: SettingsDeps): { el: HTMLEle
       sub(t("settings.shortcuts"), h("dl.keys", null, shortcuts(isMac(), s.enterToSend).flatMap(([what, k]) => [h("dt", null, what), h("dd", null, h("kbd", null, k))]))));
   }
 
+  function connectionCard(s: PanelSettings): HTMLElement {
+    const c = s.connection ?? { mode: "local", url: "http://127.0.0.1:8765", backendId: "codex" };
+    const url = h("input", { type: "url", value: c.url, "aria-label": "Ubuntu service URL" }) as HTMLInputElement;
+    const token = h("input", { type: "password", placeholder: "New service token (leave blank to keep)", autocomplete: "off", "aria-label": "Service token" }) as HTMLInputElement;
+    const mode = select("Connection", [{ id: "local", label: "Local" }, { id: "remote", label: "Ubuntu service (experimental)" }], c.mode, value => void save({ connection: { ...c, mode: value as "local" | "remote" } }));
+    const button = h("button.btn.btn--sm", { type: "button", onclick: async () => {
+      try {
+        const u = new URL(url.value);
+        if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || u.pathname !== "/" || u.search || u.hash) throw new Error("Use an HTTP(S) origin without a path or credentials");
+        if (token.value) await host.setRemoteToken?.(token.value);
+        await save({ connection: { ...c, url: u.origin } });
+        flash("Saved. Restart Zotero to change connections.");
+      } catch (e) { flash(errMessage(e)); }
+    } }, "Save connection");
+    return section("Connection", "Restart Zotero after changing connection mode or URL. Local histories remain on this device.",
+      row("Run conversations", mode), row("Ubuntu service", url), row("Application token", token), button,
+      hint("Use an SSH tunnel or a private Tailscale address. Remote chats use Ubuntu credentials and settings. Translate, custom skill management, deletion and arbitrary workspace downloads are deferred."));
+  }
+
   function render() {
     const s = host.getSettings();
     const source = JSON.stringify(s.customAgent);
     if (source !== customSource) { customSource = source; cats.delete("custom"); }
-    if (s.backend !== "custom" && (!o.catalogReady || o.catalogReady(s.backend))) loadCatalog(s.backend);
+    if (s.connection?.mode !== "remote" && s.backend !== "custom" && (!o.catalogReady || o.catalogReady(s.backend))) loadCatalog(s.backend);
     // Rebuilding the page must not drop the keyboard user's place: refocus the control that had focus.
     const focused = (body.getRootNode() as ShadowRoot).activeElement as HTMLElement | null;
     const fid = focused && body.contains(focused) ? focused.dataset.fid : undefined;
@@ -221,7 +240,8 @@ export function settingsView(host: SettingsHost, o: SettingsDeps): { el: HTMLEle
     const top = scroller?.scrollTop ?? 0;
     clear(body);
     body.append(
-      agent(s), appearance(),
+      ...(s.connection?.mode === "remote" ? [] : [agent(s)]),
+      ...(host.setRemoteToken ? [connectionCard(s)] : []), appearance(),
       section(t("settings.context"), t("settings.context.desc"),
         flag("followFocus", t("settings.context.follow"), t("settings.context.followHint")),
         flag("attachSelection", t("settings.context.selection"), t("settings.context.selectionHint")),
@@ -234,7 +254,7 @@ export function settingsView(host: SettingsHost, o: SettingsDeps): { el: HTMLEle
         flag("expandTools", t("settings.chat.tools"), t("settings.chat.toolsHint")),
         flag("showUsage", t("settings.chat.usage"), t("settings.chat.usageHint")),
         flag("openAtStart", t("settings.chat.openAtStart"), ""),
-        h("div.fields", null,
+        s.connection?.mode !== "remote" && h("div.fields", null,
           selectField(t("settings.chat.titleSource"), [
             { id: "agent", label: t("settings.chat.titleAgent") },
             { id: "paper", label: t("settings.chat.titlePaper") },
@@ -243,7 +263,7 @@ export function settingsView(host: SettingsHost, o: SettingsDeps): { el: HTMLEle
           hint(t("settings.chat.titleSourceHint")),
         ),
       ),
-      translate(s), skills(), folder(s), data(), about(s),
+      ...(s.connection?.mode === "remote" ? [] : [translate(s), skills(), folder(s), data()]), about(s),
       h("div.set__saved", { role: "status", "aria-live": "polite" }, h("span", null, saved)));
     if (scroller) {
       scroller.scrollTop = top;

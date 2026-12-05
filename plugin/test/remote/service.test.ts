@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { cpSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRuntime } from "../../src/agent/runtime.ts";
+import { ConversationService } from "../../service/service.ts";
+import { createHttpServer } from "../../service/http.ts";
+import { Store } from "../../service/store.ts";
+import { submission } from "../../service/protocol.ts";
+import { cleanupTemp, fakeBridgeDir, hermeticSpawner, tempDir, waitFor } from "../agent/helpers.ts";
+import type { Command, Envelope, Conversation } from "../../service/protocol.ts";
+
+after(cleanupTemp);
+let counter = 0;
+const req = (operation: string, args: unknown, conversationId?: string) => ({ version: 1, requestId: `request-${++counter}`, operation, args, ...(conversationId ? { conversationId } : {}) });
+const input = (text: string) => ({ clientId: "mac-a", text, context: [], imageAssetIds: [] });
+function fixture(directory = tempDir("remote-service-"), resumeQualified = true) {
+  return new ConversationService({ directory, userLibraryId: "42", brief: "remote test",
+    runtime: createRuntime({ spawner: hermeticSpawner({ MOCK_VARIANT: "codex" }), bridgeDir: fakeBridgeDir(), nodePath: process.execPath }),
+    backends: [{ id: "codex", backend: "codex", label: "Codex", resumeQualified }],
+  });
+}
+function create(s: ConversationService): string { return s.execute(req("create", { backendId: "codex", title: "Test" })).conversationId; }
+async function done(s: ConversationService, cmd: Command): Promise<Command> {
+  return waitFor(() => { const c = s.store.command(cmd.requestId); return ["completed", "failed", "uncertain"].includes(c.state) && c; }, 10000);
+}
+function history(s: ConversationService, c: string): Envelope[] {
+  const events: Envelope[] = [];
+  while (true) {
+    const next = s.store.history(c, events.at(-1)?.seq ?? 0);
+    events.push(...next);
+    if (next.length < 500) return events;
+  }
+}
+
+test("acceptance is durable, repeated sends deduplicate and competing sends are busy", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  const send = req("submit", input("SCENARIO:slow"), c);
+  const cmd = s.execute(send);
+  assert.equal(cmd.state, "accepted");
+  assert.equal(s.store.history(c)[0]?.event.t, "user");
+  assert.equal(s.execute({ ...send, args: { imageAssetIds: [], context: [], text: "SCENARIO:slow", clientId: "mac-a" } }).requestId, cmd.requestId);
+  assert.throws(() => s.execute({ ...send, args: input("different") }), /different payload/);
+  assert.throws(() => s.execute(req("submit", input("competing"), c)), /busy/);
+  await waitFor(() => s.store.history(c).some(e => e.event.t === "text"));
+  s.execute(req("cancel", { turnRequestId: cmd.requestId }, c));
+  await done(s, cmd);
+  assert.equal(history(s, c).filter(e => e.event.t === "user").length, 1);
+  assert.ok(history(s, c).some(e => e.event.t === "turn_end" && e.event.stop === "cancelled"));
+  assert.equal(s.execute(send).state, "completed");
+});
+
+test("different conversations run independently; no client is required for persistence", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const a = create(s), b = create(s);
+  const slow = s.execute(req("submit", input("SCENARIO:permit"), a));
+  const fast = s.execute(req("submit", input("hi"), b));
+  await done(s, fast);
+  await waitFor(() => s.store.permissions(a).some(p => p.state === "pending"));
+  assert.equal(s.store.command(slow.requestId).state, "running");
+  const p = s.store.permissions(a)[0]!;
+  const answer = req("permission", { permissionId: p.id, optionId: "reject" }, a);
+  s.execute(answer);
+  assert.throws(() => s.execute(req("permission", { permissionId: p.id, optionId: "allow" }, a)), /stale/);
+  assert.equal(s.execute(answer).state, "completed");
+  await done(s, slow);
+  assert.equal(s.store.permissions(a)[0]!.state, "resolved");
+  assert.ok(history(s, a).some(e => e.event.t === "text" && e.event.delta.includes("permission:reject")));
+});
+
+test("restart loads recorded native identity, preserves history, and namespaces repeated tool IDs", async t => {
+  const dir = tempDir("remote-restart-");
+  let s = fixture(dir); t.after(() => s.close());
+  const c = create(s);
+  await done(s, s.execute(req("submit", input("SCENARIO:tool"), c)));
+  const native = s.store.get(c).nativeSessionId;
+  const before = history(s, c);
+  await s.close(); s = fixture(dir);
+  await done(s, s.execute(req("submit", input("SCENARIO:tool"), c)));
+  assert.equal(s.store.get(c).nativeSessionId, native);
+  const all = history(s, c);
+  assert.deepEqual(all.slice(0, before.length), before);
+  assert.equal(JSON.stringify(all).includes("REPLAYED"), false);
+  assert.equal(new Set(all.filter(e => e.event.t === "tool").map(e => (e.event as { id: string }).id)).size, 4);
+  assert.deepEqual(all.map(e => e.seq), all.map((_, i) => i + 1));
+});
+
+test("missing native session and unqualified backend never fall back to a new session", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  s.store.save({ ...s.store.get(c), nativeSessionId: "missing-native" });
+  const result = await done(s, s.execute(req("submit", input("hello"), c)));
+  assert.equal(result.state, "failed");
+  assert.equal(s.store.get(c).status, "resume_error");
+  assert.equal(s.store.get(c).nativeSessionId, "missing-native");
+  assert.ok(history(s, c).length > 1);
+  const unqualified = fixture(undefined, false); t.after(() => unqualified.close());
+  const u = create(unqualified);
+  unqualified.store.save({ ...unqualified.store.get(u), nativeSessionId: "mock-1" });
+  const refused = await done(unqualified, unqualified.execute(req("submit", input("hello"), u)));
+  assert.match(String(refused.result), /not qualified/);
+});
+
+test("backend death retains partial output and marks external outcome uncertain", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  const result = await done(s, s.execute(req("submit", input("SCENARIO:crash"), c)));
+  assert.equal(result.state, "uncertain");
+  assert.equal(s.store.get(c).status, "uncertain");
+  assert.ok(history(s, c).some(e => e.event.t === "text" && e.event.delta === "about to "));
+});
+
+test("startup recovery expires approvals and marks accepted work uncertain without executing it", async t => {
+  const dir = tempDir("remote-recovery-");
+  const store = new Store(join(dir, "conversations.sqlite"));
+  const c: Conversation = { id: "conversation", backendId: "codex", backend: "codex", title: "Interrupted", createdAt: 1, updatedAt: 1, status: "running", activeRequest: "accepted" };
+  store.save(c);
+  store.accept({ requestId: "accepted", conversationId: c.id, operation: "submit", state: "accepted" }, {});
+  store.append(c.id, { t: "turn_start", turn: "turn:accepted" });
+  store.permission(c.id, { t: "permission", turn: "turn:accepted", id: "p", rawId: "p", requestId: "accepted", title: "Write", kind: "edit", options: [], state: "pending" });
+  store.close();
+  const s = fixture(dir); t.after(() => s.close());
+  assert.equal(s.store.command("accepted").state, "uncertain");
+  assert.equal(s.store.get(c.id).activeRequest, undefined);
+  assert.equal(s.store.permissions(c.id)[0]?.state, "expired");
+  assert.equal(s.store.get(c.id).nativeSessionId, undefined);
+  assert.ok(history(s, c.id).some(e => e.event.t === "turn_end"));
+});
+
+test("HTTP clients disconnect/reconnect using ordered cursors, with auth and validation", async t => {
+  const s = fixture();
+  const token = "t".repeat(32);
+  const server = createHttpServer(s, token);
+  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
+  t.after(async () => { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); await s.close(); });
+  const address = server.address() as { port: number };
+  const base = `http://127.0.0.1:${address.port}/v1`;
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  assert.equal((await fetch(`${base}/health`)).status, 401);
+  assert.equal((await fetch(`${base}/health`, { headers: { ...headers, Origin: "https://evil.invalid" } })).status, 403);
+  const post = async (value: unknown) => { const r = await fetch(`${base}/commands`, { method: "POST", headers, body: JSON.stringify(value) }); assert.equal(r.status, 200); return r.json() as Promise<Command>; };
+  const c = (await post(req("create", { backendId: "codex", title: "Two clients" }))).conversationId;
+  const cmd = await post(req("submit", input("SCENARIO:slow"), c));
+  // Client A discards its connection. With no subscribed clients, the process keeps streaming.
+  await waitFor(() => s.store.history(c).filter(e => e.event.t === "text").length > 4);
+  const seen: Envelope[] = [];
+  let cursor = 0;
+  const poll = async () => {
+    const response = await fetch(`${base}/conversations/${c}/history?after=${cursor}`, { headers });
+    const page = await response.json() as { cursor: number; events: Envelope[] };
+    seen.push(...page.events); cursor = page.cursor;
+  };
+  await poll(); await poll();
+  await post(req("cancel", { turnRequestId: cmd.requestId }, c));
+  await done(s, cmd); await poll();
+  assert.deepEqual(seen, history(s, c));
+  assert.equal(new Set(seen.map(e => e.eventId)).size, seen.length);
+  assert.equal((await fetch(`${base}/conversations/${c}/history?after=-1`, { headers })).status, 400);
+  const malformed = await fetch(`${base}/commands`, { method: "POST", headers, body: JSON.stringify(req("submit", { ...input("x"), cwd: "/tmp/attack" }, c)) });
+  assert.equal(malformed.status, 400);
+});
+
+test("portable identities and original image bytes survive backup/restore", async t => {
+  const dir = tempDir("remote-backup-");
+  const s = fixture(dir);
+  const c = create(s);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=", "base64");
+  const asset = s.assets.put(png, "image/png");
+  const context = [{ library: { kind: "group", id: "54321" }, attachmentKey: "ABCD1234", pageIndex: 7, pageLabel: "iv", selectedText: "A new unsynchronized selection", imageAssetId: asset.id }];
+  const send = req("submit", { ...input("hi"), context, imageAssetIds: [asset.id] }, c);
+  await done(s, s.execute(send));
+  assert.deepEqual(history(s, c)[0]?.submission?.context, context);
+  assert.throws(() => submission({ ...input("x"), context: [{ libraryID: 1 }] }), /Unknown field/);
+  assert.throws(() => s.execute(req("submit", { ...input("x"), context: [{ library: { kind: "user", id: "99" } }] }, c)), /server account/);
+  assert.throws(() => s.assets.get("../../etc/passwd"), /Invalid ID/);
+  await s.close();
+  const restored = tempDir("remote-restore-");
+  cpSync(dir, restored, { recursive: true });
+  const r = fixture(restored); t.after(() => r.close());
+  assert.deepEqual(r.assets.get(asset.id).bytes, png);
+  assert.match(readFileSync(join(restored, "archives", `${c}.jsonl`), "utf8"), /agent_message_chunk/);
+  assert.equal(r.execute(send).state, "completed");
+  assert.deepEqual(history(r, c)[0]?.submission?.context, context);
+});
+
+// Exercise the existing Chat controller through the actual HTTP adapter, not a substitute UI.
+import { RemoteClient, RemoteSession, savedConversation } from "../../src/remote/client.ts";
+import { Chat } from "../../src/ui/chat.ts";
+import { env } from "../../src/ui/dom.ts";
+import { withDefaults } from "../../src/zotero/defaults.ts";
+import type { PanelHost } from "../../src/types.ts";
+env.win = globalThis as never;
+
+test("two existing Chat controllers share a server session; leaving detaches without cancellation or local writes", async t => {
+  const s = fixture();
+  const token = "x".repeat(32);
+  const server = createHttpServer(s, token);
+  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const chats: Chat[] = [];
+  let localWrites = 0;
+  t.after(async () => { await Promise.all(chats.map(c => c.dispose())); server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); await s.close(); });
+  function chat() {
+    const client = new RemoteClient(url, async () => token);
+    const cursors = new Map<string, number>();
+    const host = {
+      getSettings: () => withDefaults({ backend: "pi" }), // Global preference must not select the resumed backend.
+      remote: {
+        async start(id?: string) {
+          const c = id ? await client.request<Conversation>(`/conversations/${id}`) : (await client.command("create", { backendId: "codex", title: "Shared" })).result as Conversation;
+          return { session: new RemoteSession(client, c, cursors.get(c.id) ?? 0), saved: savedConversation(c) };
+        },
+        async submit(session: RemoteSession, text: string) { await session.submit(input(text)); },
+      },
+      async loadEvents(id: string) { const page = await client.readAll(id); cursors.set(id, page.cursor); return page.events.map(e => e.event); },
+      async appendEvent() { localWrites++; },
+    } as unknown as PanelHost;
+    const c = new Chat({ host, onChange() {}, blockReason: () => null, turnEnded() {}, setupFailed() {}, sessionChanged() {}, expand: async t => t, shownChanged() {} });
+    chats.push(c); return c;
+  }
+  const a = chat();
+  await a.send("SCENARIO:permit", []);
+  const saved = a.saved!;
+  assert.equal(a.backend, "codex");
+  await waitFor(() => s.store.permissions(saved.id).some(p => p.state === "pending"));
+  await a.dispose();
+  assert.equal(s.store.get(saved.id).status, "running");
+  const b = chat();
+  await b.load(saved);
+  assert.equal(b.busy, true);
+  const p = s.store.permissions(saved.id)[0]!;
+  b.answerPermission(p.turn, p.id, "allow");
+  await waitFor(() => !b.busy);
+  assert.match(JSON.stringify(b.tr), /permission:allow/);
+  assert.equal(b.backend, "codex");
+  const reopened = chat();
+  await reopened.load(saved);
+  assert.deepEqual(reopened.tr, b.tr);
+  assert.equal(new Set(b.tr.messages.map(m => m.id)).size, b.tr.messages.length, "the DOM feed keys user and assistant messages by globally distinct IDs");
+  assert.equal(localWrites, 0);
+  assert.equal(history(s, saved.id).filter(e => e.event.t === "user").length, 1);
+});
+
+test("cancel while starting is durable; settings stay on the conversation and idle unload is distinct", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  const send = s.execute(req("submit", input("should not run"), c));
+  s.execute(req("cancel", { turnRequestId: send.requestId }, c));
+  await done(s, send);
+  assert.equal(history(s, c).some(e => e.event.t === "text"), false);
+  assert.ok(history(s, c).some(e => e.event.t === "turn_end" && e.event.stop === "cancelled"));
+  await done(s, s.execute(req("settings", { model: "gpt-6-luna", mode: "read-only", effort: "low" }, c)));
+  const native = s.store.get(c).nativeSessionId;
+  await done(s, s.execute(req("unload", {}, c)));
+  await done(s, s.execute(req("submit", input("hello again"), c)));
+  assert.equal(s.store.get(c).nativeSessionId, native);
+  assert.equal(s.store.get(c).model, "gpt-6-luna");
+  assert.equal(s.store.get(c).mode, "read-only");
+  const error = await done(s, s.execute(req("submit", input("SCENARIO:error"), c)));
+  assert.equal(error.state, "failed");
+});
+
+test("a response lost after acceptance retries the identical request without duplicating a turn", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  let dropped = false;
+  const client = new RemoteClient("http://localhost:8765", async () => "unused", (async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    const cmd = s.execute(body);
+    if (!dropped) { dropped = true; throw new Error("connection reset after commit"); }
+    return new Response(JSON.stringify(cmd), { headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch);
+  const cmd = await client.command("submit", input("hello"), c);
+  await done(s, cmd);
+  assert.equal(history(s, c).filter(e => e.event.t === "user").length, 1);
+});
+
+test("qualified registration still requires the live ACP loadSession capability", async () => {
+  const rt = createRuntime({ spawner: hermeticSpawner({ MOCK_VARIANT: "codex", MOCK_LOAD_CAPABILITY: "0" }), bridgeDir: fakeBridgeDir(), nodePath: process.execPath });
+  await assert.rejects(rt.start({ backend: "codex", cwd: tempDir(), brief: "", resumeSessionId: "mock-1", requireLoadSession: true }), /does not advertise/);
+});

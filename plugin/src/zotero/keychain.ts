@@ -9,18 +9,19 @@ export const API_KEY_ENV: Partial<Record<BackendId, string>> = {
   codex: "OPENAI_API_KEY",
 };
 
-const realm = (backend: BackendId) => `${backend} API key`;
+type CredentialId = BackendId | "remote-service";
+const realm = (backend: CredentialId) => `${backend} API key`;
 
-async function find(backend: BackendId): Promise<any | null> {
+async function find(backend: CredentialId): Promise<any | null> {
   const logins = await Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: realm(backend) });
   return logins[0] ?? null;
 }
 
-export async function getApiKey(backend: BackendId): Promise<string | null> {
+export async function getApiKey(backend: CredentialId): Promise<string | null> {
   return (await find(backend))?.password ?? null;
 }
 
-export async function setApiKey(backend: BackendId, key: string | null): Promise<void> {
+export async function setApiKey(backend: CredentialId, key: string | null): Promise<void> {
   const existing = await find(backend);
   if (existing) Services.logins.removeLogin(existing);
   if (!key) return;

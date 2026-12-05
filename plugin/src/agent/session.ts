@@ -312,6 +312,7 @@ export class AcpAgentSession implements AgentSession {
       let sessionId: string;
       let res: Obj;
       if (opts.resumeSessionId) {
+        if (opts.requireLoadSession && init.agentCapabilities?.loadSession !== true) throw new ResumeError("Agent does not advertise native session loading");
         // Replayed history arrives as session/update notifications before this resolves; no turn is
         // running, so none of it is emitted.
         try {

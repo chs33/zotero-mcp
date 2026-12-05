@@ -11,6 +11,7 @@ import { createPopupTranslate } from "./translate-view.ts";
 import { createSettingsHost } from "./settings-host.ts";
 import { createGeckoSpawner } from "./spawn-gecko.ts";
 import { mountPanel } from "../ui/index.ts";
+import { RemoteClient } from "../remote/client.ts";
 import { mountSettings } from "../ui/pane.ts";
 
 export interface Panel {
@@ -39,7 +40,9 @@ export function createPanel(opts: { id: string; version: string; win: any; dataD
 export function createSettingsPane(opts: { version: string; win: any; dataDir: string; root: HTMLElement; known(b: BackendId): Catalog | undefined }): { dispose(): void } {
   const sh = createSettingsHost(opts);
   const own = createRuntime({ spawner: createGeckoSpawner(), bridgeDir: PathUtils.join(opts.dataDir, "bridges"), customAgent: () => sh.host.getSettings().customAgent });
-  const runtime = { detect: () => own.detect(), catalog: (b: BackendId) => { const k = opts.known(b); return k ? Promise.resolve(k) : own.catalog(b); } };
+  const connection = sh.host.getSettings().connection;
+  const remote = connection?.mode === "remote" ? new RemoteClient(connection.url, async () => (await keychain.getApiKey("remote-service")) ?? "", opts.win.fetch.bind(opts.win), opts.win) : undefined;
+  const runtime = { detect: () => remote ? remote.backends() : own.detect(), catalog: (b: BackendId) => { if (remote) return Promise.resolve({ models: [], modes: [], efforts: [] }); const k = opts.known(b); return k ? Promise.resolve(k) : own.catalog(b); } };
   const ui = mountSettings(opts.root.shadowRoot ?? opts.root.attachShadow({ mode: "open" }), { ...sh.host, runtime }, (b) => !!opts.known(b));
   return { dispose() { ui.dispose(); sh.dispose(); } };
 }
@@ -52,7 +55,7 @@ export function createSettingsPane(opts: { version: string; win: any; dataDir: s
 export function createTranslate(opts: { dataDir: string; known(b: BackendId): Catalog | undefined }): { toggle(event: any, box: Element, button: HTMLElement): void; revive(event: any, box: Element, button: HTMLElement): void; translator: Translator; dispose(): void } {
   const settings = () => {
     const s = withDefaults(prefs.json("settings", {}), Zotero.locale);
-    return s.backend === "custom" ? { ...s, translate: false } : s;
+    return s.backend === "custom" || s.connection?.mode === "remote" ? { ...s, translate: false } : s;
   };
   const dir = PathUtils.join(opts.dataDir, "translate");
   const translator = createTranslator({

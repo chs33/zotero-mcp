@@ -14,6 +14,7 @@ import { chipForHit, search } from "./search.ts";
 import { createGeckoSpawner } from "./spawn-gecko.ts";
 import { createSettingsHost } from "./settings-host.ts";
 import { t } from "../i18n.ts";
+import { remoteHost } from "./remote.ts";
 
 export interface HostBundle {
   host: PanelHost;
@@ -170,5 +171,6 @@ export function createHost(opts: { id: string; version: string; win: any; dataDi
       return { cwd, brief: `${buildBrief()}\n\n${TOOL_SHEET}\n\n${DRAWING_GUIDE}\n\n${CALLOUT_GUIDE}\n\n${FORMAT_GUIDE}`, env: key && varName ? { [varName]: key } : {} };
     },
   };
-  return { host, spawner, context, prefetchPaper: () => papers.prefetch(host.currentContext()), importImage: images.importImage, knownCatalog: (b) => b === "custom" ? undefined : known.get(b), dispose: () => { offSettings(); sh.dispose(); context.stop(); } };
+  const isRemote = settings().connection?.mode === "remote";
+  return { host: isRemote ? remoteHost(host, win) : host, spawner, context, prefetchPaper: () => { if (!isRemote) papers.prefetch(host.currentContext()); }, importImage: images.importImage, knownCatalog: (b) => b === "custom" ? undefined : known.get(b), dispose: () => { offSettings(); sh.dispose(); context.stop(); } };
 }

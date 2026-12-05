@@ -24,6 +24,16 @@ Zotero main window ── #tabs-deck lives in an hbox below the tab bar; we appe
 
 `agent/` and `ui/` never import each other; both import only `types.ts` and `i18n.ts` (pure strings, below). `zotero/` wires them.
 
+### Optional remote service
+
+`service/` runs on Ubuntu under Node 24+, reusing `agent/` with the production Node spawner (the test harness imports the same spawner). `src/remote/` contains the fetch-only application client and portable protocol, and `zotero/remote.ts` adapts the host. No Node service code is bundled into Zotero. Local mode remains the default.
+
+Remote history is authoritative on the server: `Chat` uses the optional host `remote` boundary, does not persist received events, does not optimistically insert user messages, and never substitutes a new native session after resume failure. A remote session's `close()` detaches; `cancel()` addresses a server turn. The adapter exposes the application conversation ID as its `AgentSession.sessionId`; only the server owns native ACP IDs. User message and assistant turn IDs have different prefixes because the feed keys all roles together.
+
+HTTP history polling resumes strictly after a committed sequence. The service uses SQLite WAL/FULL, durable command deduplication, per-conversation active-turn ownership and retained permissions/assets/raw ACP frames. Complete raw frames are kept server-side before display caps. Pending/running work after a crash is uncertain and is never automatically replayed. Remote context contains stable Zotero user/group identities and keys, never local database library IDs or Mac text-cache paths. Model/mode/effort choices are server-owned. Existing local citation/quote and Save as note handlers are reused.
+
+See [remote setup and limits](../docs/remote-agent.md) and [the implementation checkpoints](../docs/remote-agent-implementation-plan.md). `npm run test:remote` covers two HTTP clients and the existing Chat controller. `npm run test:remote:zotero` uses the existing isolated Zotero guards, a disposable fake ACP service and screenshot checks. The live Codex resume probe is opt-in (`ZOTERO_AGENT_LIVE=1 npm run qualify:remote`). Connection-mode changes require a Zotero restart; translations for the experimental settings UI and additional backend qualification are pending.
+
 ### Facts measured on this machine (Zotero 10.0.5, Gecko 140, macOS)
 
 - Plugins run `Subprocess.sys.mjs` fine (`ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs")`).

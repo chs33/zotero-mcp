@@ -144,7 +144,7 @@ class Panel {
       loadChoices: async () => { await this.loadCatalog(true); return this.choices(); },
       switchAgent: (id) => this.switchAgent(id),
       hasMessages: () => this.chat.tr.messages.length > 0,
-      onFirstFocus: () => { if (!this.chat.session && !this.chat.starting && !this.health.blockReason()) void this.chat.ensureSession().catch(() => {}); },
+      onFirstFocus: () => { if (!this.host.remote && !this.chat.session && !this.chat.starting && !this.health.blockReason()) void this.chat.ensureSession().catch(() => {}); },
       checkSetup: () => this.show("status"),
       onNewChat: () => void this.newChat(),
       contextInfo: () => ({ stats: chatStats(this.chat.tr), showCost: host.getSettings().showUsage, sent: sentLine(this.chat.lastContext), canCompact: !!this.chat.session?.canCompact }),

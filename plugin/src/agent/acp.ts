@@ -32,6 +32,7 @@ export interface AcpClientOpts {
   env: Record<string, string>;
   /** Bound on initialize / session/new / session/load / config requests. Default 30 s. */
   initTimeoutMs?: number;
+  recordAgentFrame?: (line: string) => void;
 }
 
 export class AcpClient {
@@ -56,6 +57,7 @@ export class AcpClient {
       for (const line of chunk.split("\n")) if (line.trim()) this.#stderr.push(line);
       if (this.#stderr.length > 200) this.#stderr.splice(0, this.#stderr.length - 200);
     });
+    if (opts.recordAgentFrame) proc.onStdoutLine(opts.recordAgentFrame);
     this.#peer = new JsonRpcPeer(proc);
     this.#peer.handleNotifications((method, params) => this.#onNotification(method, params));
     this.#peer.handleRequests((method, params) => this.#onRequest(method, params));

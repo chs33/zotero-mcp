@@ -1,0 +1,89 @@
+// Host boundary: Zotero IDs are resolved here, never transmitted to Ubuntu.
+import type { ContextChip, PanelHost } from "../types.ts";
+import { RemoteClient, RemoteSession, savedConversation } from "../remote/client.ts";
+import type { HistoryPage } from "../remote/client.ts";
+import type { Conversation, Envelope, RemoteZoteroContext } from "../remote/protocol.ts";
+import { getApiKey } from "./keychain.ts";
+
+export function remoteHost(local: PanelHost, win: any): PanelHost {
+  const connection = local.getSettings().connection!;
+  const client = new RemoteClient(connection.url, async () => {
+    const token = await getApiKey("remote-service");
+    if (!token) throw new Error("Set the remote service token in Settings");
+    return token;
+  }, win.fetch.bind(win), win);
+  const loaded = new Map<string, HistoryPage>();
+  const clientId = win.crypto.randomUUID();
+  const unavailable = async (): Promise<never> => { throw new Error("This operation is not yet supported in remote mode. Manage server files and skills on Ubuntu."); };
+  const host: PanelHost = {
+    ...local,
+    getSettings: () => ({ ...local.getSettings(), backend: "codex", translate: false }),
+    runtime: {
+      detect: () => client.backends(),
+      catalog: async () => ({ models: [], modes: [], efforts: [] }),
+      start: async () => { throw new Error("Use the server conversation lifecycle"); },
+    },
+    remote: {
+      async start(id) {
+        let page = id ? loaded.get(id) : undefined;
+        if (id) loaded.delete(id);
+        const c = id ? page?.conversation ?? await client.request<Conversation>(`/conversations/${id}`)
+          : (await client.command("create", { backendId: connection.backendId, title: "New conversation" })).result as Conversation;
+        const session = new RemoteSession(client, c, page?.cursor ?? 0, displayEvent);
+        return { session, saved: savedConversation(c) };
+      },
+      async submit(session, text, chips) {
+        const context: RemoteZoteroContext[] = [];
+        const imageAssetIds: string[] = [];
+        // Always send the full snapshot, independent of device-local context delta caches.
+        for (const chip of chips) {
+          const imageAssetId = chip.image ? await client.upload(chip.image.data, chip.image.mime) : undefined;
+          if (imageAssetId) imageAssetIds.push(imageAssetId);
+          if (chip.kind === "image") continue;
+          context.push(portableContext(chip, imageAssetId));
+        }
+        await (session as RemoteSession).submit({ clientId, text, context, imageAssetIds });
+      },
+    },
+    async sessions() { return (await client.request<Conversation[]>("/conversations")).map(savedConversation); },
+    async loadEvents(id) { const page = await client.readAll(id); loaded.set(id, page); return page.events.map(displayEvent); },
+    appendEvent: async () => {}, // server events must never be echoed into local storage
+    deleteSession: unavailable,
+    clearHistory: unavailable,
+    renameSession: async (id, title) => { await client.command("rename", { title }, id); },
+    paperContext: async () => [],
+    describeContext: () => ({ text: "", images: [] }),
+    prepareSession: async () => ({ cwd: "", brief: "", env: {} }),
+    resumeCommand: () => null,
+    revealWorkspace: unavailable,
+    about: () => ({ ...local.about(), workspace: "Managed on Ubuntu" }),
+    skills: { ...local.skills, list: async () => [], pick: unavailable, inspect: unavailable, add: unavailable, use: unavailable },
+    async doctor() {
+      await client.request("/health");
+      return [{ id: "backend", ok: true, label: "Ubuntu conversation service", detail: "Connected. Backend startup and library access are checked when a turn starts. Remote Translate, skill management, conversation deletion and arbitrary file downloads are not yet supported." }];
+    },
+  };
+  return host;
+}
+
+export function portableContext(chip: ContextChip, imageAssetId?: string): RemoteZoteroContext {
+  const { libraryID, ...ref } = chip.ref;
+  const personal = libraryID === Zotero.Libraries.userLibraryID;
+  const stable = personal ? Zotero.Users.getCurrentUserID() : Zotero.Libraries.get(libraryID)?.groupID;
+  if (!stable) throw new Error("Sign into Zotero sync to resolve a stable library identity before sending context");
+  return { library: { kind: personal ? "user" : "group", id: String(stable) }, ...ref,
+    ...(chip.text ? { selectedText: chip.text } : {}), ...(imageAssetId ? { imageAssetId } : {}) };
+}
+
+/** Resolve every history reference on the Mac displaying it, never reuse another Mac's numeric IDs. */
+export function displayEvent(envelope: Envelope) {
+  if (envelope.event.t !== "user" || !envelope.submission) return envelope.event;
+  return { ...envelope.event, chips: envelope.submission.context.flatMap((c, i) => {
+    const libraryID = c.library.kind === "user" ? Zotero.Libraries.userLibraryID : Zotero.Groups.getLibraryIDFromGroupID(Number(c.library.id));
+    if (!libraryID) return []; // The snapshot is retained server-side even when this library has not synced here.
+    const { library: _library, selectedText, imageAssetId: _asset, ...ref } = c;
+    return [{ id: `${envelope.eventId}-${i}`, kind: c.selectedText ? "selection" as const : "reader" as const,
+      label: `${c.attachmentKey ?? c.itemKey ?? c.collectionKey ?? "Zotero context"}${c.pageLabel ? ` · p.${c.pageLabel}` : c.pageIndex !== undefined ? ` · p.${c.pageIndex + 1}` : ""}`,
+      ref: { libraryID, ...ref }, ...(selectedText ? { text: selectedText } : {}) }];
+  }) };
+}

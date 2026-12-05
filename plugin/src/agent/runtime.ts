@@ -200,14 +200,14 @@ export function createRuntime(opts: RuntimeOpts): AgentRuntime {
         const env = bridgeEnv({ ...base, ...config.env }, { extra: start.env });
         const withPath = (start.path ?? []).reduceRight((e, dir) => withPathFirst(e, dir), env);
         const client = await AcpClient.spawn({ spawner, command: await customCommand(config, withPath), args: config.args,
-          cwd: start.cwd, env: withPath, ...(opts.initTimeoutMs !== undefined ? { initTimeoutMs: opts.initTimeoutMs } : {}) });
+          cwd: start.cwd, env: withPath, recordAgentFrame: start.recordAgentFrame, ...(opts.initTimeoutMs !== undefined ? { initTimeoutMs: opts.initTimeoutMs } : {}) });
         return AcpAgentSession.open(client, backendOf("custom"), start);
       }
       const spec = BACKENDS[start.backend];
       const login = await spawner.baseEnv();
       const keyed = start.auth === "subscription" ? stripApiKeys(login, spec.apiKeyVars) : login;
       const env = (start.path ?? []).reduceRight((e, dir) => withPathFirst(e, dir), keyed);
-      const timeout = opts.initTimeoutMs !== undefined ? { initTimeoutMs: opts.initTimeoutMs } : {};
+      const timeout = { recordAgentFrame: start.recordAgentFrame, ...(opts.initTimeoutMs !== undefined ? { initTimeoutMs: opts.initTimeoutMs } : {}) };
       if (isNative(spec)) {
         const cli = await findCli(spawner, env, spec);
         if (!cli) throw new Error(t(spec.cli.hint));

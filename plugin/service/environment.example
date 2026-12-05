@@ -1,0 +1,11 @@
+# Use absolute paths. No tilde or shell variable expansion in a systemd EnvironmentFile.
+PATH=/usr/local/bin:/usr/bin:/bin:/home/YOU/.local/bin
+ZOTERO_AGENT_DATA=/home/YOU/.local/share/zotero-agent
+ZOTERO_AGENT_TOKEN_FILE=/home/YOU/.config/zotero-agent/token
+ZOTERO_AGENT_USER_ID=YOUR_ZOTERO_USER_ID
+ZOTERO_AGENT_HOST=127.0.0.1
+ZOTERO_AGENT_PORT=8765
+# Set only after qualify:remote passes for this backend/bridge installation.
+ZOTERO_AGENT_CODEX_RESUME_QUALIFIED=0
+# Privileged Zotero fetch on Ubuntu emits no Origin. If a Mac sends one, allow its exact measured origin.
+ZOTERO_AGENT_ORIGINS=chrome://zotero

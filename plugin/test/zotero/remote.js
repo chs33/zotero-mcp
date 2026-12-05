@@ -1,0 +1,46 @@
+// Run only through scripts/remote-zotero.mjs: isolated profile/data, fake ACP service, no real library.
+async function main(ctx) {
+  const { Zotero, win } = ctx;
+  const check = (v, message) => { if (!v) throw new Error(message); };
+  const url = ctx.env("ZMC_REMOTE_URL");
+  const token = ctx.env("ZMC_REMOTE_TOKEN");
+  check(url && token, "Use the remote-zotero harness");
+  Zotero.Prefs.set("extensions.zotero-chat.settings", JSON.stringify({ welcomed: true, followFocus: false, connection: { mode: "remote", url, backendId: "codex" } }), true);
+  const LoginInfo = Components.Constructor("@mozilla.org/login-manager/loginInfo;1", Ci.nsILoginInfo, "init");
+  for (const login of await Services.logins.searchLoginsAsync({ origin: "chrome://zotero-chat", httpRealm: "remote-service API key" })) Services.logins.removeLogin(login);
+  await Services.logins.addLoginAsync(new LoginInfo("chrome://zotero-chat", null, "remote-service API key", "api-key", token, "", ""));
+  const bundle = ctx.plugin.panel();
+  check(bundle.host.remote, "remote host was selected");
+  await bundle.host.doctor();
+  const first = await bundle.host.remote.start();
+  const events = [];
+  first.session.on(e => events.push(e));
+  await bundle.host.remote.submit(first.session, "SCENARIO:slow", []);
+  await ctx.waitFor(() => events.some(e => e.t === "text"), "remote stream");
+  await first.session.close();
+  const history = await bundle.host.loadEvents(first.saved.id);
+  check(history.some(e => e.t === "user"), "user persisted on server");
+  const second = await bundle.host.remote.start(first.saved.id);
+  const more = [];
+  second.session.on(e => more.push(e));
+  await ctx.waitFor(() => more.some(e => e.t === "text"), "continued stream after detach");
+  await second.session.cancel();
+  await ctx.waitFor(() => more.some(e => e.t === "turn_end"), "explicit cancel");
+  await second.session.close();
+  await ctx.resize(1280, 900);
+  ctx.plugin.windows.get(win).show();
+  const root = await ctx.waitFor(() => win.document.getElementById("zmc-root")?.shadowRoot?.querySelector("textarea"), "panel rendered").then(() => win.document.getElementById("zmc-root").shadowRoot);
+  const ta = root.querySelector("textarea");
+  ta.value = "SCENARIO:tool"; ta.dispatchEvent(new win.Event("input", { bubbles: true }));
+  await ctx.waitFor(() => !root.querySelector("button.send").disabled, "remote Send enabled");
+  root.querySelector("button.send").click();
+  await ctx.waitFor(() => root.textContent.includes("done") && !root.querySelector("button.send").classList.contains("send--stop"), "remote answer rendered");
+  await ctx.waitFor(() => root.querySelector(".msg--user") && root.querySelector(".msg--assistant"), "distinct user and assistant DOM messages");
+  await ctx.sleep(600);
+  await ctx.snapshot("remote-chat");
+  const settings = [...root.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Settings");
+  check(settings, "Settings button"); settings.click();
+  await ctx.waitFor(() => root.textContent.includes("Save connection"), "remote connection settings");
+  await ctx.snapshot("remote-settings");
+  return { renderedChat: true, connectionSettings: true, transport: "HTTP fetch with Authorization", detachContinues: true, cancel: true, history: true };
+}

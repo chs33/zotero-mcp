@@ -122,6 +122,10 @@ export interface StartOpts {
   brief: string;
   /** Continue a saved conversation (ACP session/load). */
   resumeSessionId?: string;
+  /** Remote service: require the adapter to advertise native load before attempting it. */
+  requireLoadSession?: boolean;
+  /** Server archive of complete incoming ACP frames, before display truncation. Never supplied over the network. */
+  recordAgentFrame?: (line: string) => void;
   model?: string;
   /** A permission mode id from the backend's own list (Claude: default | acceptEdits | plan | auto | bypassPermissions; Codex: read-only | workspace-write | agent | agent-full-access). */
   mode?: string;
@@ -290,6 +294,8 @@ export interface SkillHost {
 }
 
 export interface PanelSettings {
+  /** Restart Zotero after changing connection settings. Credentials live in the login manager. */
+  connection?: { mode: "local" | "remote"; url: string; backendId: string };
   backend: BackendId;
   customAgent?: CustomAgentConfig;
   /** Per backend; "" means the backend's own default. Ids are the backend's, so they are never shared between backends. */
@@ -385,6 +391,12 @@ export interface DoctorCheck {
 
 /** What `ui/` needs from the outside world. Implemented by zotero/host.ts; ui/ ships a fake for preview and tests. */
 export interface PanelHost {
+  /** Remote history is server-owned; no optimistic writes or local resume fallback. */
+  remote?: {
+    start(id?: string): Promise<{ session: AgentSession; saved: SavedSession }>;
+    submit(session: AgentSession, text: string, chips: ContextChip[]): Promise<void>;
+  };
+  setRemoteToken?(token: string): Promise<void>;
   runtime: AgentRuntime;
   skills: SkillHost;
 
@@ -456,7 +468,7 @@ export interface PanelHost {
 }
 
 /** What the settings screen needs, and all that Zotero's Settings pane provides (zotero/settings-host.ts). */
-export type SettingsHost = Pick<PanelHost, "getSettings" | "setSettings" | "resetSettings" | "setApiKey" | "hasApiKey" | "clearHistory" | "revealWorkspace"
+export type SettingsHost = Pick<PanelHost, "setRemoteToken" | "getSettings" | "setSettings" | "resetSettings" | "setApiKey" | "hasApiKey" | "clearHistory" | "revealWorkspace"
   | "about" | "chooseFolder" | "chooseImage" | "loadImage" | "removeImage" | "locale" | "theme" | "onThemeChange" | "onSettingsChange" | "skills"> & { runtime: Pick<AgentRuntime, "detect" | "catalog" | "cached"> };
 
 /** The only function the UI layer exports to the bootstrap: render into a shadow root, return a disposer. `runPrompt` runs the prompt or skill pinned to that slot. */

@@ -74,7 +74,7 @@ export class Chat {
     if (ev.t === "notice" && ev.compacted) { this.sent.clear(); this.shown.clear(); this.d.shownChanged(); } // the summary may have dropped what was sent
     this.tr = applyEvent(this.tr, ev);
     this.d.onChange();
-    if (persist && (this.saved || ev.t === "user")) this.persister.push(ev);
+    if (persist && !this.d.host.remote && (this.saved || ev.t === "user")) this.persister.push(ev);
   }
 
   private write(ev: ChatEvent): void {
@@ -93,6 +93,22 @@ export class Chat {
     if (this.starting) return this.starting;
     const gen = this.gen;
     const host = this.d.host;
+    if (host.remote) {
+      const p = host.remote.start(this.resume?.id).then(({ session, saved }) => {
+        if (gen !== this.gen) { void session.close(); throw new Error("cancelled"); }
+        this.session = session; this.saved = saved; this.resume = null;
+        this.unsub = session.on(ev => {
+          if (ev.t === "session_title") this.takeAgentTitle(ev.title);
+          this.dispatch(ev, false);
+          if (ev.t === "turn_end") this.d.turnEnded(ev.stop);
+          this.d.sessionChanged();
+        });
+        return session;
+      });
+      this.starting = p;
+      void p.then(() => {}, () => {}).finally(() => { if (this.starting === p) this.starting = null; this.d.sessionChanged(); this.d.onChange(); });
+      return p;
+    }
     /** A new chat or a changed agent replaced this start while it ran: its session, if it got one, is closed. */
     const current = (sess?: AgentSession) => {
       if (gen === this.gen) return;
@@ -181,6 +197,7 @@ export class Chat {
   async send(text: string, used: ContextChip[]): Promise<void> {
     if (this.busy || this.d.blockReason()) return;
     const host = this.d.host;
+    if (host.remote) { await this.sendRemote(text, used); return; }
     if (!this.saved) {
       const set = host.getSettings();
       // The chat's name starts on the first filled rung of its source's chain: agent summary can never be ready
@@ -233,6 +250,28 @@ export class Chat {
         this.persister.flush();
         this.d.onChange();
       }
+    }
+  }
+
+  private async sendRemote(text: string, used: ContextChip[]): Promise<void> {
+    const remote = this.d.host.remote!;
+    this.sending = true;
+    const run = this.run = {};
+    try {
+      const session = await this.ensureSession();
+      if (this.run !== run) return;
+      const said = await this.d.expand(text, "");
+      if (this.run !== run) return;
+      await remote.submit(session, said, used);
+      if (this.run !== run) return;
+      this.lastContext = used;
+      for (const c of used) this.shown.set(c.id, chipHash(c));
+      this.d.shownChanged();
+    } catch (e) {
+      // An ambiguous network failure is not a cancelled server turn. History polling keeps reconnecting.
+      if (this.run === run) this.dispatch({ t: "notice", level: "error", message: `Remote send: ${errMessage(e)}. Check server history before submitting again.` }, false);
+    } finally {
+      if (this.run === run) { this.run = null; this.sending = false; this.d.onChange(); }
     }
   }
 
@@ -303,7 +342,7 @@ export class Chat {
     if (!s) return;
     // A question nobody answered is cancelled with the turn.
     const live = this.tr.messages.find((m) => m.role === "assistant" && m.id === this.tr.running);
-    if (live && live.role === "assistant") for (const b of live.blocks) if (b.type === "permission" && b.resolved === undefined) s.respondPermission(b.id, null);
+    if (!this.d.host.remote && live && live.role === "assistant") for (const b of live.blocks) if (b.type === "permission" && b.resolved === undefined) s.respondPermission(b.id, null);
     try { await s.cancel(); } catch { /* the turn_end tells the story */ }
   }
 
@@ -319,6 +358,7 @@ export class Chat {
     const b = m && m.role === "assistant" ? m.blocks.find((x) => x.type === "permission" && x.id === permId) : undefined;
     if (!b || b.type !== "permission") return;
     this.session?.respondPermission(permId, optionId);
+    if (this.d.host.remote) return;
     this.dispatch({ t: "permission", turn, id: b.id, title: b.title, kind: b.kind, ...(b.input !== undefined ? { input: b.input } : {}), options: b.options, resolved: optionId, ...(b.name ? { name: b.name } : {}) });
   }
 
@@ -329,6 +369,7 @@ export class Chat {
     const live = this.session;
     const now = kind === "model" ? live?.currentModel() : kind === "effort" ? live?.currentEffort() : live?.currentMode();
     if (live && apply && apply !== now) await (kind === "model" ? live.setModel(apply) : kind === "effort" ? live.setEffort(apply) : live.setMode(apply));
+    if (this.d.host.remote) { this.d.sessionChanged(); return; }
     await this.d.host.setSettings({ [kind]: { ...s[kind], [backend]: id } } as Partial<PanelSettings>);
   }
 
@@ -354,12 +395,15 @@ export class Chat {
     try {
       this.tr = replay(await this.d.host.loadEvents(s.id));
       // A save that ends mid-turn (a crash) must not look like it is still streaming.
-      if (this.tr.running) this.tr = applyEvent(this.tr, { t: "turn_end", turn: this.tr.running, stop: "cancelled" });
+      if (this.tr.running && !this.d.host.remote) this.tr = applyEvent(this.tr, { t: "turn_end", turn: this.tr.running, stop: "cancelled" });
     } catch (e) {
       this.tr = replay([{ t: "notice", level: "error", message: t("chat.loadFailed", { error: errMessage(e) }) }]);
     }
     this.saved = s;
     this.resume = s;
+    if (this.d.host.remote) {
+      try { await this.ensureSession(); } catch (e) { this.dispatch({ t: "notice", level: "error", message: errMessage(e) }, false); }
+    }
     this.d.onChange();
   }
 
@@ -375,7 +419,7 @@ export class Chat {
     this.run = null;
     this.sending = this.compacting = false;
     const running = this.tr.running;
-    if (running && this.saved) this.dispatch({ t: "turn_end", turn: running, stop: "cancelled" });
+    if (running && this.saved && !this.d.host.remote) this.dispatch({ t: "turn_end", turn: running, stop: "cancelled" });
     this.persister.flush();
     void this.closeSession();
   }

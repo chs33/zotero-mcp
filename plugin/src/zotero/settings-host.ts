@@ -46,6 +46,7 @@ export function createSettingsHost(opts: { version: string; win: any; dataDir: s
   // Everything but the runtime, which the panel and the pane each bring.
   const host: Omit<SettingsHost, "runtime"> = {
     getSettings: settings,
+    setRemoteToken: token => keychain.setApiKey("remote-service", token || null),
     async setSettings(patch) { write(JSON.stringify({ ...prefs.json("settings", {}), ...patch })); },
     async resetSettings() { write(""); await images.remove(); },
     setApiKey: keychain.setApiKey,

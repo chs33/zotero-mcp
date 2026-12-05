@@ -4,6 +4,8 @@ Zotero Agent is an AI chat panel inside Zotero, on the right of the library and 
 
 The agent is not restricted by the panel: it can search the web, run shell commands and read files, as it would in a terminal. Permission requests show up as cards in the chat, and a mode setting chooses between asking every time and allowing everything.
 
+For a shared conversation history across desktop computers, the source checkout also includes an experimental [Ubuntu conversation service](remote-agent.md). Local mode remains the default; remote setup and its current qualification limits are documented separately.
+
 ## Install
 
 You need Zotero 7 or newer (developed and tested on Zotero 10), [`zotero-cli`](cli.md) on your PATH (`uv tool install zotero-mcp-server`), and Node.js. The plugin ships inside the `zotero-mcp-server` wheel:
