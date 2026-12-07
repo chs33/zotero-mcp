@@ -31,17 +31,16 @@ zotero-cli plugin --path    # just the path, for scripts
 zotero-cli plugin --reveal  # also show the file in your file manager
 ```
 
-In Zotero: **Tools > Plugins**, click the gear, **Install Plugin From File**, and choose that file. The plugin updates itself from `plugin/updates.json` in this repository. You can also download `zotero-agent.xpi` from the [GitHub release](https://github.com/54yyyu/zotero-mcp/releases/latest).
+In Zotero: **Tools > Plugins**, click the gear, **Install Plugin From File**, and choose that file. To install this fork, download `zotero-agent.xpi` from its [latest GitHub release](https://github.com/chs33/zotero-mcp/releases/latest) or build it from source; the PyPI package above comes from upstream. The fork updates itself using the `updates.json` asset on its latest GitHub release.
 
 ### Let your agent do it
 
 Paste this to Claude Code, Codex, pi, OpenCode or any other agent that has a shell:
 
 ```text
-Install the Zotero Agent plugin for me. Make sure zotero-cli is installed (`uv tool install zotero-mcp-server`,
-or `pipx install zotero-mcp-server`), then run `zotero-cli plugin --reveal`: it prints the path of zotero-agent.xpi
-and shows it in my file manager. If it says the file is missing, download
-https://github.com/54yyyu/zotero-mcp/releases/latest/download/zotero-agent.xpi instead. Zotero cannot install a
+Install the chs33 fork of the Zotero Agent plugin for me. Make sure zotero-cli is installed
+(`uv tool install zotero-mcp-server`, or `pipx install zotero-mcp-server`), then download
+https://github.com/chs33/zotero-mcp/releases/latest/download/zotero-agent.xpi. Zotero cannot install a
 plugin from the command line, so finish by telling me the one step I do myself: in Zotero, Tools > Plugins, the
 gear, Install Plugin From File, and choose that file.
 ```
@@ -49,6 +48,10 @@ gear, Install Plugin From File, and choose that file.
 The agent does everything except the last click: Zotero offers no supported way to install a plugin from outside (opening the file with Zotero offers to import it as a library, and a plugin dropped into the profile folder arrives switched off), so the file picker stays a human step.
 
 From a source checkout there is no packaged copy; build it with `npm ci && npm run build` in `plugin/`, which writes `plugin/dist/zotero-agent.xpi`. `zotero-cli plugin` finds that one too.
+
+This fork's build is named **Zotero Agent (chs33 fork)**. Its homepage and update feed are configured in `plugin/addon.json` and point to `chs33/zotero-mcp`. It keeps the original plugin ID, so installing it replaces the original plugin. Rebuild and install the XPI to apply metadata changes to an existing installation.
+
+Every push to `main` publishes a GitHub release after the workflow's tests and build pass. CI appends its run number to the plugin version (for example, `0.17.5.123`) and creates the corresponding tag at the tested commit. Each release includes `zotero-agent.xpi` and an `updates.json` feed with that exact file's SHA-256 hash. No manual version bump or update-feed commit is needed for push releases. Pull requests and scheduled runs only validate the build; PyPI publishing still requires an explicit tag push. Re-running a completed release leaves its published files intact.
 
 ## First run
 
