@@ -1,7 +1,7 @@
 // Regenerate updates.json, the manifest Zotero polls (addon.json "updateUrl") to find a newer version.
 //   node scripts/release-updates.mjs <tag | xpi-url> [--xpi <file>]
 //
-// release.yml runs this after building, then publishes the XPI and updates.json together.
+// plugin-release.yml runs this after building, then publishes the XPI and updates.json together.
 // Installed plugins read updates.json from the latest GitHub release.
 // Hash the exact file being published, not a separate rebuild: zip output is not reproducible,
 // so a rebuild hashes differently and Zotero would refuse the update. --xpi hashes that file

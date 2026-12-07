@@ -1,0 +1,116 @@
+name: Release Zotero plugin
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+    paths:
+      - 'plugin/**'
+      - '.github/workflows/plugin-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+# Keep every push release; only superseded pull-request checks are cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: plugin/package-lock.json
+      - name: Install plugin dependencies
+        run: npm ci
+        working-directory: plugin
+      - name: Check plugin types
+        run: npm run typecheck
+        working-directory: plugin
+      - name: Test the plugin
+        run: npm test
+        working-directory: plugin
+      - name: Set plugin release version
+        id: release
+        env:
+          RELEASE_BUILD: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+          const path = "plugin/addon.json";
+          const addon = JSON.parse(readFileSync(path, "utf8"));
+          let tag = process.env.GITHUB_REF_NAME;
+          if (process.env.RELEASE_BUILD === "true" && process.env.GITHUB_REF === "refs/heads/main") {
+            // A fourth numeric component lets Zotero recognize every push as a newer version.
+            addon.version = `${addon.version}.${process.env.GITHUB_RUN_NUMBER}`;
+            tag = `v${addon.version}`;
+            writeFileSync(path, JSON.stringify(addon, null, 2) + "\n");
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\n`);
+          JS
+      - name: Build the plugin
+        run: npm run build
+        working-directory: plugin
+      - name: Generate the plugin update feed
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        working-directory: plugin
+        run: |
+          node scripts/release-updates.mjs "$RELEASE_TAG" --xpi dist/zotero-agent.xpi
+          cp updates.json dist/updates.json
+      - name: Upload the plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: xpi
+          if-no-files-found: error
+          path: |
+            plugin/dist/zotero-agent.xpi
+            plugin/dist/updates.json
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xpi
+      - name: Publish the plugin and update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+        run: |
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            # A rerun must not replace a published XPI with different bytes under the same version.
+            if [ "$draft" = "false" ]; then
+              echo "Release $RELEASE_TAG is already published."
+              exit 0
+            fi
+            gh release upload "$RELEASE_TAG" zotero-agent.xpi updates.json --clobber
+          else
+            # Target the tested commit, even if main has advanced while this run was building.
+            gh release create "$RELEASE_TAG" zotero-agent.xpi updates.json \
+              --draft --target "$GITHUB_SHA" --title "Zotero Agent $RELEASE_TAG" --generate-notes
+          fi
+          # Publish only after both assets are uploaded. Let GitHub select latest by date/version
+          # so an older build finishing late does not explicitly override the latest release.
+          release_id=$(gh release view "$RELEASE_TAG" --json databaseId --jq .databaseId)
+          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+            -F draft=false -f make_latest=legacy --silent
+
