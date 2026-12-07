@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { createNodeSpawner, loginEnv } from "../node-spawner.ts";
-import { alive, cleanupTemp, fakeBin } from "./helpers.ts";
+import { alive, cleanupTemp, fakeBin, waitFor } from "./helpers.ts";
 
 after(cleanupTemp);
 
@@ -44,7 +44,9 @@ describe("node spawner", () => {
     assert.ok(alive(proc.pid) && alive(grandchild));
     await proc.kill();
     assert.equal(alive(proc.pid), false);
-    assert.equal(alive(grandchild), false);
+    // kill() waits for its direct child. The OS may reap the orphaned grandchild a little later;
+    // kill(pid, 0) still succeeds while that terminated process is briefly a zombie on Linux.
+    await waitFor(() => !alive(grandchild), 3000, "the killed grandchild to be reaped");
     assert.equal(await proc.exited, null);
   });
 });
