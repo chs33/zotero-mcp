@@ -41,7 +41,7 @@ export function createSettingsPane(opts: { version: string; win: any; dataDir: s
   const sh = createSettingsHost(opts);
   const own = createRuntime({ spawner: createGeckoSpawner(), bridgeDir: PathUtils.join(opts.dataDir, "bridges"), customAgent: () => sh.host.getSettings().customAgent });
   const connection = sh.host.getSettings().connection;
-  const remote = connection?.mode === "remote" ? new RemoteClient(connection.url, async () => (await keychain.getApiKey("remote-service")) ?? "", opts.win.fetch.bind(opts.win), opts.win) : undefined;
+  const remote = connection?.mode === "remote" ? new RemoteClient(connection.url, opts.win.fetch.bind(opts.win), opts.win) : undefined;
   const runtime = { detect: () => remote ? remote.backends() : own.detect(), catalog: (b: BackendId) => { if (remote) return Promise.resolve({ models: [], modes: [], efforts: [] }); const k = opts.known(b); return k ? Promise.resolve(k) : own.catalog(b); } };
   const ui = mountSettings(opts.root.shadowRoot ?? opts.root.attachShadow({ mode: "open" }), { ...sh.host, runtime }, (b) => !!opts.known(b));
   return { dispose() { ui.dispose(); sh.dispose(); } };

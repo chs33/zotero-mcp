@@ -4,7 +4,7 @@ The existing Zotero panel can use an Ubuntu conversation service. Local mode rem
 
 Paper/library scope is stored with each server conversation and survives restart or reopening on another computer. A paper uses its stable Zotero user/group identity and parent item key, with an optional attachment key. Extra sources submitted with a turn do not change that subject. Existing conversations and older clients that omit scope use library chat. Update the service and plugin together before creating scoped conversations; an older service rejects the new creation field. Unsynced local-only library identities are supported in local mode, but cannot be sent to the remote service. Scope governs context and research focus, not agent permissions.
 
-This is the first implementation slice of [the implementation plan](remote-agent-implementation-plan.md), not certification of every phase. Automated two-client tests and an isolated Ubuntu Zotero smoke test pass. Real Codex native context survived a process restart. Two physical Macs, their tunnels, personal/group PDF synchronization and a full native-state disaster restore still require qualification. Cursor is opt-in and has its own native-resume qualification flag.
+This is the first implementation slice of [the implementation plan](remote-agent-implementation-plan.md), not certification of every phase. Automated two-client tests and the focused isolated Zotero authentication check pass. Real Codex native context survived a process restart. Two physical Macs, their Tailscale connections, personal/group PDF synchronization and a full native-state disaster restore still require qualification. Cursor is opt-in and has its own native-resume qualification flag.
 
 ## Install on Ubuntu
 
@@ -33,16 +33,17 @@ npm run test:remote
 
 Check library access separately using `zotero-cli --json get recent --limit 1`. SQLite-backed reads can work with Zotero closed. Local API writes and Zotero/WebDAV synchronization require Ubuntu Zotero to remain running; web writes require the appropriate existing web configuration. The service does not authorize writes or change your library configuration.
 
-Create a private data directory and an application token:
+Create private configuration and data directories, and configure the accounts:
 
 ```sh
 mkdir -p "$HOME/.config/zotero-agent" "$HOME/.local/share/zotero-agent"
 chmod 700 "$HOME/.config/zotero-agent" "$HOME/.local/share/zotero-agent"
-(umask 077; openssl rand -hex 32 > "$HOME/.config/zotero-agent/token")
 export ZOTERO_AGENT_DATA="$HOME/.local/share/zotero-agent"
-export ZOTERO_AGENT_TOKEN_FILE="$HOME/.config/zotero-agent/token"
+export ZOTERO_AGENT_TAILSCALE_USERS=YOUR_TAILSCALE_LOGIN
 export ZOTERO_AGENT_USER_ID=YOUR_NUMERIC_ZOTERO_USER_ID
 ```
+
+`ZOTERO_AGENT_TAILSCALE_USERS` is required: set it to the exact Tailscale login owning your Macs (for example, `you@example.com`), or a comma-separated list of allowed logins. Remote access authenticates through Tailscale Serve; there is no application credential to create, copy or enter.
 
 `ZOTERO_AGENT_USER_ID` is the stable account ID, not the local numeric database library ID. Personal context from another account is rejected. Groups travel with their stable group ID. The Mac must be signed into Zotero sync to capture a personal account identity.
 
@@ -52,29 +53,16 @@ Qualify the installed Codex adapter with an isolated workspace (two real prompts
 ZOTERO_AGENT_LIVE=1 npm run qualify:remote
 ```
 
-The script prints the location of a `qualification.json` report. It remembers a random token, closes the process, loads the native session in a new process, and asks for that token without re-supplying it. Only after this passes:
+The script prints the location of a `qualification.json` report. It remembers a random test phrase, closes the process, loads the native session in a new process, and asks for that phrase without re-supplying it. Only after this passes:
 
 ```sh
 export ZOTERO_AGENT_CODEX_RESUME_QUALIFIED=1
 npm run service
 ```
 
-The pinned bridge is installed under the service data directory on first use. Startup defaults to `127.0.0.1:8765`. Use `npm run service` or `service/start.sh`, which holds an OS lock for the process lifetime; do not run `main.ts` directly against a live store. `flock` releases after a crash, so recovery does not require deleting a stale PID file.
+The pinned bridge is installed under the service data directory on first use. The service listens only on the private Unix socket `$ZOTERO_AGENT_DATA/tailscale/agent.sock`; Tailscale Serve provides the HTTPS endpoint. No TCP listener is opened. Use `npm run service` or `service/start.sh`, which holds an OS lock for the process lifetime; do not run `main.ts` directly against a live store. `flock` releases after a crash, and startup removes a stale socket while holding that lock.
 
-If startup reports `EADDRINUSE` for port 8765, identify the listener on Ubuntu:
-
-```sh
-ss -ltnp 'sport = :8765'
-```
-
-If it is the intended Zotero Agent service already running, connect to that instance. If another application occupies the port, choose a free port, keeping the data-directory and token exports above in the same shell:
-
-```sh
-export ZOTERO_AGENT_PORT=8766
-npm run service
-```
-
-Use the matching tunnel and Zotero URL below. For a supervised service, also set `ZOTERO_AGENT_PORT=8766` in its environment file so the choice survives restarts.
+The data directory and its `tailscale` subdirectory must be owned by the service user with mode 0700. A missing allowlist or unsafe directory permissions stops startup. If startup cannot acquire the lock, use the existing service rather than launching another copy against the same data.
 
 The service uses the launching environment's PATH and credentials. It does not read Mac API keys or accept client-supplied executable paths, workspace paths, environment overrides or bridge commands. Workspace preparation reuses `prepareWorkspace` and the existing research-skill installer.
 
@@ -99,23 +87,58 @@ Measured on Cursor CLI **2026.12.04-3564be9**: authenticated ACP creation, strea
 
 ## Connect each Mac
 
-For SSH forwarding, run this on **each Mac** and keep the tunnel running:
+### Tailscale setup
 
-```sh
-ssh -N -L 8765:127.0.0.1:8765 ubuntu-host
+Run the Ubuntu service under systemd using the [boot setup below](#start-at-boot-with-systemd). Include the account setting in `~/.config/zotero-agent/environment`:
+
+```ini
+ZOTERO_AGENT_TAILSCALE_USERS=you@example.com
 ```
 
-Replace `ubuntu-host` with your SSH destination, for example `gs23@mini-server`. If you selected server port 8766 above, use this tunnel instead:
+Use your Tailscale login, not a Zotero account ID or the server's tagged-device name. Configure the route **once on Ubuntu**, substituting your actual data-directory path:
 
 ```sh
-ssh -N -L 8766:127.0.0.1:8766 gs23@mini-server
+systemctl --user restart zotero-agent.service  # only when conversations are idle
+sudo tailscale serve --bg --https=9443 "unix:$HOME/.local/share/zotero-agent/tailscale/agent.sock"
+tailscale serve status
 ```
 
-For that tunnel, set Zotero's service URL to `http://127.0.0.1:8766`. The first port in `-L` is the Mac's local port; the last is the Ubuntu service port. The Zotero URL must use the local port.
+Port `9443` is the externally visible HTTPS port; choose an unused port if needed. Using an explicit port preserves other services on 443 or 8443, such as capture-bot. Do not use `tailscale serve reset`, which removes unrelated routes. Serving a Unix socket requires administrator access. Follow any HTTPS enablement link it prints.
 
-Build/install `plugin/dist/zotero-agent.xpi` using the normal plugin workflow (`npm run build`). In Zotero Agent Settings → **Connection**, choose **Ubuntu service (experimental)**, set `http://127.0.0.1:8765`, enter the shared application token, and save. Restart Zotero after changing mode or URL. The token lives in Zotero's login manager, not prefs. Local histories are retained and appear again when switching back to Local and restarting.
+On **each Mac**:
 
-For Tailscale, set `ZOTERO_AGENT_HOST` to the server's specific private interface address, restrict access with your tailnet policy, and use that address on the Macs. Wildcard listeners are refused. The application token is required even on loopback. Do not expose plaintext HTTP on a public/untrusted interface. Browser origins are rejected unless explicitly listed in comma-separated `ZOTERO_AGENT_ORIGINS`; redirects and cookie credentials are disabled in the client. Privileged Zotero fetch worked in the Ubuntu smoke test without a web origin. If a Mac sends an Origin, allow that exact measured value, never `*`.
+1. Install `plugin/dist/zotero-agent.xpi` built with `npm run build`.
+2. Connect Tailscale using an account listed in the server's allowlist.
+3. Open Zotero Agent Settings → **Connection** and select **Ubuntu service (experimental)**.
+4. Paste the complete HTTPS origin printed by Serve, including `:9443`, without a `/v1` suffix.
+5. Save and restart Zotero.
+
+Your Tailscale account signs you in automatically. The connection settings contain no application-token field. Local histories remain on the Mac and appear again when switching back to Local and restarting. No SSH tunnel or Mac terminal process is needed.
+
+Tailscale Serve supplies the authenticated account identity and removes client-supplied identity headers. The agent accepts requests only through its private Unix listener with an exact allowed login. The private socket directory limits access to the service user and root/Tailscale. Browser-origin checks still apply: if a Mac sends an Origin, allow that exact value in comma-separated `ZOTERO_AGENT_ORIGINS`, never `*`. See [Tailscale identity-header documentation](https://tailscale.com/docs/features/tailscale-serve#identity-headers).
+
+The Mac must be an untagged, user-owned Tailscale device; tagged client devices do not supply user identity headers and cannot authenticate. The Ubuntu server may itself be tagged. Tailnet policy must also permit access to the HTTPS port. Requests from unknown accounts are rejected, including external users with whom the server has been shared.
+
+The `--bg` configuration is saved by `tailscaled` and resumes after reboot. It does **not** need another custom systemd unit; ensure `tailscaled.service` is enabled. See [Tailscale's persistence documentation](https://tailscale.com/docs/reference/tailscale-cli/serve#effects-of-rebooting-and-restarting).
+
+### Current mini-server setup
+
+Configured December 7, 2026:
+
+- Agent: user unit `zotero-agent.service`, running as `gs23`, with lingering enabled for startup before login.
+- Private listener: `/home/gs23/.local/share/zotero-agent/tailscale/agent.sock`.
+- Mac service URL: `https://readitlater.tail2115d2.ts.net:9443`.
+- Persistent route: `sudo tailscale serve --bg --https=9443 unix:/home/gs23/.local/share/zotero-agent/tailscale/agent.sock`.
+- Allowed login: the Tailscale account owning both Macs, set in the private environment file.
+- Existing capture-bot routes on 443, the reader on 8443, and the `navigator` Tailscale service remain separate.
+
+The tagged Ubuntu server has no user identity, so requesting the HTTPS health endpoint from that server returns HTTP 401. Check the HTTPS endpoint from an allowed Mac instead. The service's local health and stored conversations can also be checked by its owner through the private socket.
+
+### Upgrading an older remote installation
+
+Update the service and all Mac plugins together. Preserve the data directory, user ID, backend qualification flags, and existing HTTPS origin. Configure the Tailscale allowlist and Unix-socket route above before restarting the service. Older TCP/SSH forwarding configurations are no longer supported.
+
+Remove the retired `ZOTERO_AGENT_TOKEN_FILE`, `ZOTERO_AGENT_HOST` and `ZOTERO_AGENT_PORT` entries from the systemd environment file and delete the old `~/.config/zotero-agent/token` file. The updated plugin automatically removes the obsolete remote-service credential from Zotero's login manager when its panel or settings opens. Provider API keys are independent and remain unchanged.
 
 Remote mode reports server connectivity and backend registration rather than probing Mac binaries. Model/mode/effort choices belong to the server conversation; global Mac preferences do not override an existing conversation. Choices appear after the backend reports its catalog on its first turn. A missing native session leaves history readable and produces an explicit resume error; it never silently starts a replacement session.
 
@@ -156,9 +179,58 @@ At restart, accepted/running commands become **uncertain**, pending approvals ex
 
 ## Supervision, upgrades, backup and restore
 
-Copy/adapt `plugin/service/zotero-agent.service` as a **user** systemd service and `plugin/service/environment.example` as a private environment file. Set absolute paths, your actual Node 24+ PATH and user ID. The example supervisor uses `KillMode=control-group` to clean up backend descendants on failure and bounds journal output. It is a template, not installed/enabled by this implementation. Use your normal systemd user-service setup and enable lingering if it must survive logout.
+### Start at boot with systemd
+
+Use the provided **user** systemd service with lingering. This gives the same boot/logout behavior as capture-bot's system service while running with your existing agent credentials as your own user. Run the following from the repository root as that user:
+
+```sh
+mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/zotero-agent"
+chmod 700 "$HOME/.config/zotero-agent"
+# Only on first setup; preserve an existing environment file.
+if [ ! -e "$HOME/.config/zotero-agent/environment" ]; then
+  install -m 600 plugin/service/environment.example "$HOME/.config/zotero-agent/environment"
+fi
+install -m 644 plugin/service/zotero-agent.service "$HOME/.config/systemd/user/zotero-agent.service"
+```
+
+Edit the environment file before starting. Set absolute paths, Node 24+ in `PATH`, your numeric Zotero user ID, the **existing** data directory, and the required Tailscale login allowlist. Preserve the existing backend qualification flags when migrating a working service; enable a backend's qualification flag only after its qualification has passed. Edit `WorkingDirectory` in the unit if your checkout is elsewhere. Keep the existing data directory when moving a working service under systemd.
 
 With nvm, run `command -v node` after `nvm use 24` to find the installed binary and include its directory in the service's PATH. Systemd does not source your interactive `.bashrc` or automatically apply `nvm use`.
+
+Wait for any active conversations to finish, then stop the old manually launched service with Ctrl-C in its terminal. The data-directory lock prevents two processes from owning the same store. Enable boot startup:
+
+```sh
+sudo loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user enable --now zotero-agent.service
+systemctl --user status zotero-agent.service --no-pager
+loginctl show-user "$USER" -p Linger
+systemctl is-enabled tailscaled.service
+```
+
+If `Linger=yes` already, the `loginctl enable-linger` command is unnecessary. If `tailscaled.service` is disabled, run `sudo systemctl enable --now tailscaled.service`. Configure the persistent Serve route as described above. The agent unit restarts automatically after process exit; an explicit `systemctl --user stop` keeps it stopped until started again or the next boot. `KillMode=control-group` cleans up backend descendants and journal output is rate-limited. No graphical login or open terminal is required. This starts the agent service, not Zotero Desktop: local API writes and desktop synchronization still require Zotero to be running.
+
+Routine operations:
+
+```sh
+systemctl --user restart zotero-agent.service  # only when conversations are idle
+systemctl --user stop zotero-agent.service
+systemctl --user start zotero-agent.service
+journalctl --user -u zotero-agent.service -n 80 --no-pager
+tailscale serve status
+```
+
+From an allowed Mac connected to Tailscale, check health without any credentials in the command:
+
+```sh
+curl --fail --show-error https://readitlater.tail2115d2.ts.net:9443/v1/health
+```
+
+Use the HTTPS origin printed by your Serve configuration. A successful response is `{"version":1,"ok":true}`. HTTP 401 means the request has no allowed Tailscale user identity; verify the Mac's signed-in account and that it is not a tagged device. The service has no HTTP port to probe directly.
+
+To remove only this exposure, run `tailscale serve --https=9443 off`. To disable agent startup, run `systemctl --user disable --now zotero-agent.service`. Leave lingering and other Tailscale routes intact when other services use them.
+
+### Upgrades and backup
 
 Before upgrading, stop the service, back up state, update the checkout and locked dependencies, run the checks, and re-run live qualification if the Codex/bridge version changed. A store with a newer schema is refused. Schema v1 does not import Mac histories or native databases.
 
@@ -168,7 +240,7 @@ Take a **stopped-service** backup containing:
 2. The service account's native backend state (Codex's configured state directory, usually `~/.codex`; Cursor ACP state was measured under `~/.cursor/acp-sessions`), relevant credentials/configuration and persistent memory/skills. Protect this backup as secrets.
 3. The synchronized Zotero database/attachments and their independent Zotero/WebDAV recovery configuration as appropriate.
 
-Restore under the same service account and **same absolute workspace paths**, with compatible backend versions and native state. Restore token/configuration separately, start the service, check history, and qualify a disposable native session before continuing real work. Application transcripts alone cannot restore identical native context. Automated tests cover a stopped application-store/assets/archive/workspace copy and simulated interrupted-command recovery; a complete real native-state disaster restore remains a manual acceptance test.
+Restore under the same service account and **same absolute workspace paths**, with compatible backend versions and native state. Restore the service environment and Tailscale Serve configuration, start the service, check history, and qualify a disposable native session before continuing real work. Application transcripts alone cannot restore identical native context. Automated tests cover a stopped application-store/assets/archive/workspace copy and simulated interrupted-command recovery; a complete real native-state disaster restore remains a manual acceptance test.
 
 ## Verification and current limits
 
@@ -180,13 +252,21 @@ npm run build
 npm run test:remote
 # Isolated Zotero, using the existing data/profile guards (never the active library):
 ZMC_ZOTERO_BIN=/path/to/zotero npm run test:remote:zotero
+# Focused authentication, credential migration, and connection-settings check:
+ZMC_ZOTERO_BIN=/path/to/zotero npm run test:remote:zotero -- --auth-only
 ```
 
-Verified here on December 5, 2026: Node 24.22.3, Zotero 10.0.6, system Codex CLI 0.137.0, bridge-selected bundled Codex 0.159.3, codex-acp 2.1.1. The live probe demonstrated native context after process restart. Deterministic tests cover server/client disconnect, concurrent sends, permissions, partial streams, response loss, native-load errors, restart recovery, settings, image restore and two instances of the existing `Chat` controller. The isolated Gecko smoke test demonstrates authenticated streaming, detach, history, cancel, and selecting Cursor through the composer. After the Cursor addition, the full suite has 391 passing tests and one skip; all 14 remote tests pass.
+Authentication update verified December 7, 2026 with Node 24.23.0: all 23 remote tests pass, including missing/unknown identities, forged TCP identity headers, rejected retired credentials, private-directory permissions and stale-socket recovery. The focused Gecko check passes Tailscale identity sign-in, rejection of another account, deletion of the obsolete saved credential, and removal of the credential field. The live systemd service was restarted; both conversation transcripts were preserved, the retired TCP port closed, and the old server credential file was removed. Boot enablement, lingering and the saved Serve route remain configured. No machine reboot or physical-Mac connection was exercised.
+
+Typechecking and the production XPI build pass. The full plugin suite finished with 408 passing tests and one skip on recheck; an initial process-group cleanup timing failure also passed its isolated rerun.
+
+The broader Gecko chat UI smoke previously reached streaming/history/cancellation but timed out waiting for distinct user/assistant DOM messages; that UI assertion remains unresolved. The focused authentication check does not certify that full UI flow.
+
+Earlier backend qualification on December 5 used Node 24.22.3, Zotero 10.0.6, system Codex CLI 0.137.0, bridge-selected bundled Codex 0.159.3, and codex-acp 2.1.1. The live probe demonstrated native context after process restart. Deterministic tests cover server/client disconnect, concurrent sends, permissions, partial streams, response loss, native-load errors, restart recovery, settings, image restore and two instances of the existing `Chat` controller.
 
 Still deferred or requiring qualification:
 
-- Two physical Macs over the intended tunnel/tailnet, local citation/quote/annotation navigation and physical-page versus printed-label checks. Existing citation-opening code is unchanged.
+- Two physical Macs over Tailscale Serve, local citation/quote/annotation navigation and physical-page versus printed-label checks. Existing citation-opening code is unchanged.
 - Ubuntu PDF lookup and group scope, changed/missing PDFs, and new annotations with real synced libraries. Portable identity/page/selection serialization is tested; the brief instructs the existing tools to use the correct library and report missing resources, but these end-to-end cases are not certified. No server text cache or PDF hash reconciliation exists yet.
 - Qualification of other backends, cross-backend handoff and native-session migration. Cursor is now opt-in alongside Codex; the custom-agent resume prohibition remains intact.
 - Remote Translate, custom skill management, compaction, conversation/native/workspace deletion and arbitrary workspace artifact downloads. These are explicitly disabled/rejected. Research skills are installed on Ubuntu; rendered diagrams and Save as note retain their existing local behavior. Submitted images can be downloaded by asset ID, but there is not yet an inline original-image viewer for reopened histories.

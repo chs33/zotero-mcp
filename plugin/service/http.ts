@@ -1,6 +1,5 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import type { ConversationService } from "./service.ts";
 import { MAX_ASSET } from "./assets.ts";
 import { ServiceError, id } from "./protocol.ts";
@@ -17,14 +16,10 @@ async function body(req: IncomingMessage, limit: number): Promise<Buffer> {
   }
   return Buffer.concat(chunks);
 }
-function authorized(req: IncomingMessage, token: string): boolean {
-  const actual = Buffer.from(req.headers.authorization ?? "");
-  const expected = Buffer.from(`Bearer ${token}`);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
 /** Polling is intentional: each history page is a durable cursor boundary; no live/replay race. */
-export function createHttpServer(service: ConversationService, token: string, origins: string[] = []): Server {
-  if (token.length < 32) throw new Error("Use an application token of at least 32 characters");
+export function createHttpServer(service: ConversationService, tailscaleUsers: string[], origins: string[] = []): Server {
+  if (!tailscaleUsers.length || tailscaleUsers.some(user => !user.trim() || user !== user.trim())) throw new Error("Configure at least one exact Tailscale login in ZOTERO_AGENT_TAILSCALE_USERS");
+  const allowedUsers = new Set(tailscaleUsers);
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -36,10 +31,15 @@ export function createHttpServer(service: ConversationService, token: string, or
       if (req.method === "OPTIONS") {
         if (!origin) throw new ServiceError(403, "Missing origin");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST");
-        res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
         res.writeHead(204).end(); return;
       }
-      if (!authorized(req, token)) throw new ServiceError(401, "Authentication required");
+      // Only the private Unix listener trusts Serve's identity headers. Never trust
+      // them on TCP, including loopback: other local users can connect there.
+      const login = req.headers["tailscale-user-login"];
+      const tailscaleAuthorized = typeof server.address() === "string" && !req.socket.remoteAddress
+        && typeof login === "string" && allowedUsers.has(login);
+      if (!tailscaleAuthorized) throw new ServiceError(401, "Connect through Tailscale Serve using an allowed Tailscale account");
       const url = new URL(req.url ?? "/", "http://localhost");
       const parts = url.pathname.split("/").filter(Boolean);
       if (parts[0] !== "v1") throw new ServiceError(404, "Unknown API version or route");

@@ -6,15 +6,13 @@ on:
   push:
     tags:
     - '*'
-    branches:
-    - main
   pull_request:
   workflow_dispatch:
   schedule:
     - cron: '0 6 * * 1'
 
 # A newer push to a pull request replaces the run in progress. Every other run
-# gets a group of its own (its run id), so a tag or main run, which publishes,
+# gets a group of its own (its run id), so a tag run, which publishes,
 # is never cancelled or queued behind another.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}

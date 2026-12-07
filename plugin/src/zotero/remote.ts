@@ -3,16 +3,11 @@ import type { ContextChip, PanelHost } from "../types.ts";
 import { RemoteClient, RemoteSession, savedConversation } from "../remote/client.ts";
 import type { HistoryPage } from "../remote/client.ts";
 import type { Conversation, Envelope, RemoteZoteroContext } from "../remote/protocol.ts";
-import { getApiKey } from "./keychain.ts";
 import { conversationScope } from "../remote/protocol.ts";
 
 export function remoteHost(local: PanelHost, win: any): PanelHost {
   const connection = local.getSettings().connection!;
-  const client = new RemoteClient(connection.url, async () => {
-    const token = await getApiKey("remote-service");
-    if (!token) throw new Error("Set the remote service token in Settings");
-    return token;
-  }, win.fetch.bind(win), win);
+  const client = new RemoteClient(connection.url, win.fetch.bind(win), win);
   const loaded = new Map<string, HistoryPage>();
   const clientId = win.crypto.randomUUID();
   const unavailable = async (): Promise<never> => { throw new Error("This operation is not yet supported in remote mode. Manage server files and skills on Ubuntu."); };

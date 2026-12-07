@@ -406,7 +406,6 @@ export interface PanelHost {
     start(id?: string, scope?: ChatScope): Promise<{ session: AgentSession; saved: SavedSession }>;
     submit(session: AgentSession, text: string, chips: ContextChip[]): Promise<void>;
   };
-  setRemoteToken?(token: string): Promise<void>;
   runtime: AgentRuntime;
   skills: SkillHost;
 
@@ -482,7 +481,7 @@ export interface PanelHost {
 }
 
 /** What the settings screen needs, and all that Zotero's Settings pane provides (zotero/settings-host.ts). */
-export type SettingsHost = Pick<PanelHost, "setRemoteToken" | "getSettings" | "setSettings" | "resetSettings" | "setApiKey" | "hasApiKey" | "clearHistory" | "revealWorkspace"
+export type SettingsHost = Pick<PanelHost, "getSettings" | "setSettings" | "resetSettings" | "setApiKey" | "hasApiKey" | "clearHistory" | "revealWorkspace"
   | "about" | "chooseFolder" | "chooseImage" | "loadImage" | "removeImage" | "locale" | "theme" | "onThemeChange" | "onSettingsChange" | "skills"> & { runtime: Pick<AgentRuntime, "detect" | "catalog" | "cached"> };
 
 /** The only function the UI layer exports to the bootstrap: render into a shadow root, return a disposer. `runPrompt` runs the prompt or skill pinned to that slot. */

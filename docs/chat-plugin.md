@@ -4,7 +4,7 @@ Zotero Agent is an AI chat panel inside Zotero, on the right of the library and 
 
 The agent is not restricted by the panel: it can search the web, run shell commands and read files, as it would in a terminal. Permission requests show up as cards in the chat, and a mode setting chooses between asking every time and allowing everything.
 
-For a shared conversation history across desktop computers, the source checkout also includes an experimental [Ubuntu conversation service](remote-agent.md). Local mode remains the default; remote setup and its current qualification limits are documented separately.
+For a shared conversation history across desktop computers, the source checkout also includes an experimental [Ubuntu conversation service](remote-agent.md). Local mode remains the default. Remote connections use Tailscale Serve and sign in automatically with your allowed Tailscale account; setup requires only the service URL on each Mac. Remote setup and its current qualification limits are documented separately.
 
 ## Paper chat and library chat
 
@@ -52,6 +52,8 @@ From a source checkout there is no packaged copy; build it with `npm ci && npm r
 This fork's build is named **Zotero Agent (chs33 fork)**. Its homepage and update feed are configured in `plugin/addon.json` and point to `chs33/zotero-mcp`. It keeps the original plugin ID, so installing it replaces the original plugin. Rebuild and install the XPI to apply metadata changes to an existing installation.
 
 The **Release Zotero plugin** workflow (`.github/workflows/plugin-release.yml`) publishes a GitHub release on every push to `main`. It installs Node dependencies, checks TypeScript, runs the plugin tests, builds the XPI, and publishes it independently of Docker and the Python test matrix. You can also select **Run workflow** on `main` to publish without another commit. Enable this workflow in the fork's Actions tab if GitHub has disabled it.
+
+Ordinary pushes to `main` trigger only the plugin release workflow. Docker and Python workflows still run for explicit tag pushes, pull requests, and manual dispatches; Python checks also keep their weekly schedule.
 
 CI appends its run number to the plugin version (for example, `0.17.6.123`) and creates the corresponding tag at the tested commit. The base version was raised to `0.17.6` when moving to the dedicated workflow so its new run counter still produces versions newer than the previous `0.17.5.*` builds. Each release includes `zotero-agent.xpi` and an `updates.json` feed with that exact file's SHA-256 hash. No manual version bump or update-feed commit is needed for push releases. Pull requests only validate the plugin; the separate Python workflow handles Python checks and publishing. Re-running a completed release leaves its published files intact.
 

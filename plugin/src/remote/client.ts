@@ -10,13 +10,12 @@ export class ApiError extends Error {
 }
 export class RemoteClient {
   private base: string;
-  private token: () => Promise<string>;
   private fetcher: typeof fetch;
   private platform: typeof globalThis;
-  constructor(base: string, token: () => Promise<string>, fetcher: typeof fetch = fetch, platform: typeof globalThis = globalThis) {
+  constructor(base: string, fetcher: typeof fetch = fetch, platform: typeof globalThis = globalThis) {
     const url = new URL(base);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Use the service origin, e.g. http://127.0.0.1:8765");
-    this.base = url.origin; this.token = token; this.fetcher = fetcher; this.platform = platform;
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Use the Tailscale Serve origin without a path or credentials");
+    this.base = url.origin; this.fetcher = fetcher; this.platform = platform;
   }
   uuid(): string { return this.platform.crypto.randomUUID(); }
   later(cb: () => void, ms: number) { return this.platform.setTimeout(cb, ms); }
@@ -25,7 +24,9 @@ export class RemoteClient {
     const controller = new this.platform.AbortController();
     const timer = this.later(() => controller.abort(), 15000);
     try {
-      const res = await this.fetcher(this.base + "/v1" + path, { ...init, signal: controller.signal, redirect: "error", credentials: "omit", headers: { ...init.headers, Authorization: `Bearer ${await this.token()}` } });
+      const headers = new this.platform.Headers(init.headers);
+      headers.delete("Authorization");
+      const res = await this.fetcher(this.base + "/v1" + path, { ...init, signal: controller.signal, redirect: "error", credentials: "omit", headers });
       if (!res.ok) {
         const error = await res.json() as { error?: string };
         throw new ApiError(res.status, error.error ?? `Service returned ${res.status}`);

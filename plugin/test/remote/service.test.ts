@@ -4,7 +4,7 @@ import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRuntime } from "../../src/agent/runtime.ts";
 import { ConversationService } from "../../service/service.ts";
-import { createHttpServer } from "../../service/http.ts";
+import { startTestGateway, TEST_USER } from "./gateway.ts";
 import { Store } from "../../service/store.ts";
 import { submission } from "../../service/protocol.ts";
 import { cleanupTemp, fakeBridgeDir, hermeticSpawner, tempDir, waitFor } from "../agent/helpers.ts";
@@ -165,13 +165,10 @@ test("startup recovery expires approvals and marks accepted work uncertain witho
 
 test("HTTP clients disconnect/reconnect using ordered cursors, with auth and validation", async t => {
   const s = fixture();
-  const token = "t".repeat(32);
-  const server = createHttpServer(s, token);
-  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
-  t.after(async () => { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); await s.close(); });
-  const address = server.address() as { port: number };
-  const base = `http://127.0.0.1:${address.port}/v1`;
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const gateway = await startTestGateway(s);
+  t.after(async () => { await gateway.close(); await s.close(); });
+  const base = `${gateway.url}/v1`;
+  const headers = { "X-Test-Login": TEST_USER, "Content-Type": "application/json" };
   assert.equal((await fetch(`${base}/health`)).status, 401);
   assert.equal((await fetch(`${base}/health`, { headers: { ...headers, Origin: "https://evil.invalid" } })).status, 403);
   assert.equal((await fetch(`${base}/backends/codex/catalog`)).status, 401);
@@ -235,15 +232,13 @@ env.win = globalThis as never;
 
 test("two existing Chat controllers share a server session; leaving detaches without cancellation or local writes", async t => {
   const s = fixture();
-  const token = "x".repeat(32);
-  const server = createHttpServer(s, token);
-  await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
-  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const gateway = await startTestGateway(s);
+  const url = gateway.url;
   const chats: Chat[] = [];
   let localWrites = 0;
-  t.after(async () => { await Promise.all(chats.map(c => c.dispose())); server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); await s.close(); });
+  t.after(async () => { await Promise.all(chats.map(c => c.dispose())); await gateway.close(); await s.close(); });
   function chat() {
-    const client = new RemoteClient(url, async () => token);
+    const client = new RemoteClient(url, gateway.authenticatedFetch);
     const cursors = new Map<string, number>();
     const host = {
       getSettings: () => withDefaults({ backend: "pi" }), // Global preference must not select the resumed backend.
@@ -306,7 +301,7 @@ test("a response lost after acceptance retries the identical request without dup
   const s = fixture(); t.after(() => s.close());
   const c = create(s);
   let dropped = false;
-  const client = new RemoteClient("http://localhost:8765", async () => "unused", (async (_url, init) => {
+  const client = new RemoteClient("https://server.example", (async (_url, init) => {
     const body = JSON.parse(String(init?.body));
     const cmd = s.execute(body);
     if (!dropped) { dropped = true; throw new Error("connection reset after commit"); }

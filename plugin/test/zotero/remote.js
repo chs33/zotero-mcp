@@ -3,12 +3,10 @@ async function main(ctx) {
   const { Zotero, win } = ctx;
   const check = (v, message) => { if (!v) throw new Error(message); };
   const url = ctx.env("ZMC_REMOTE_URL");
-  const token = ctx.env("ZMC_REMOTE_TOKEN");
-  check(url && token, "Use the remote-zotero harness");
+  check(url, "Use the remote-zotero harness");
   Zotero.Prefs.set("extensions.zotero-chat.settings", JSON.stringify({ welcomed: true, followFocus: false, connection: { mode: "remote", url, backendId: "codex" } }), true);
-  const LoginInfo = Components.Constructor("@mozilla.org/login-manager/loginInfo;1", Ci.nsILoginInfo, "init");
-  for (const login of await Services.logins.searchLoginsAsync({ origin: "chrome://zotero-chat", httpRealm: "remote-service API key" })) Services.logins.removeLogin(login);
-  await Services.logins.addLoginAsync(new LoginInfo("chrome://zotero-chat", null, "remote-service API key", "api-key", token, "", ""));
+  // The startup hook can run before Zotero replaces its collections-view placeholder.
+  await ctx.waitFor(() => typeof win.ZoteroPane.collectionsView?._requireSingleSelection === "function", "collections view initialized");
   const bundle = ctx.plugin.panel();
   check(bundle.host.remote, "remote host was selected");
   await bundle.host.doctor();
@@ -87,5 +85,5 @@ async function main(ctx) {
   const backendSelect = root.querySelector('select[aria-label="Remote agent"]');
   check(backendSelect && [...backendSelect.options].some(o => o.textContent === "Cursor"), "settings offers registered Cursor");
   await ctx.snapshot("remote-settings");
-  return { renderedChat: true, connectionSettings: true, transport: "HTTP fetch with Authorization", detachContinues: true, cancel: true, history: true };
+  return { renderedChat: true, connectionSettings: true, transport: "Tailscale identity through private socket", detachContinues: true, cancel: true, history: true };
 }

@@ -15,7 +15,7 @@ const each = <T>(v: T): BackendValues<T> => ({ "claude-code": v, codex: v, pi: v
 
 export const DEFAULT_SETTINGS: PanelSettings = {
   backend: "claude-code",
-  connection: { mode: "local", url: "http://127.0.0.1:8765", backendId: "codex" },
+  connection: { mode: "local", url: "", backendId: "codex" },
   // "" = the backend's own default; the pickers list what each backend really offers.
   model: each(""),
   mode: each(""),

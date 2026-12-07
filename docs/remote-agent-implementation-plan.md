@@ -4,22 +4,23 @@ Extend this project so the existing Zotero Agent panels on two Macs connect to a
 
 Start with Codex and design the service for multiple backends. Qualify Cursor separately against its installed ACP implementation. A shared index does not imply that internal agent context can be transferred losslessly between backends.
 
-Status: experimental remote Codex slice implemented December 5, 2026. See [installation and protocol documentation](remote-agent.md). The service, opt-in panel adapter, durable history, permissions, portable context and image uploads are implemented. Automated acceptance tests and an isolated Ubuntu Zotero smoke test pass; real Codex context survived a process restart. This is not completion of every phase: two-Mac, synced-PDF and full native-restore acceptance remain open.
+Status: experimental remote Codex slice implemented December 5, 2026. See [installation and protocol documentation](remote-agent.md). The service, opt-in panel adapter, durable history, permissions, portable context and image uploads are implemented. Automated acceptance tests and the focused isolated Zotero authentication check pass; real Codex context survived a process restart. This is not completion of every phase: two-Mac, synced-PDF and full native-restore acceptance remain open.
 
-### Implementation checkpoint — December 5, 2026
+### Implementation checkpoint — December 5, 2026 (transport updated December 7)
 
 - Package layout: `plugin/service/` shares the plugin toolchain and imports the existing pure `src/agent/` runtime. The production Node spawner is shared back into the test harness. No Python tools were rewritten.
-- Transport: authenticated HTTP commands/assets plus cursor polling. A real isolated Zotero test verified Gecko `fetch`; its window's AbortController/crypto/timers must be injected. Mac tunnel testing is still pending.
+- Transport: authenticated HTTP commands/assets plus cursor polling. A real isolated Zotero test verified Gecko `fetch`; its window's AbortController/crypto/timers must be injected. Physical Mac testing over Tailscale Serve is still pending.
 - Durability: SQLite WAL/FULL, transactional command deduplication and active-turn ownership, per-event commits, original image assets, complete incoming ACP frame archives, fail-closed native resume, uncertain crash recovery and expired approvals. Client detach never owns/cancels the subprocess.
-- Panel: explicit experimental Local/Ubuntu connection setting, login-manager token, server-owned index/history/settings, live reconnect, full portable context and remote image upload. Local full-text prefetch is disabled remotely; local citation and note APIs remain in place. Connection-mode changes require a Zotero restart.
+- Panel: explicit experimental Local/Ubuntu connection setting, automatic Tailscale identity authentication, server-owned index/history/settings, live reconnect, full portable context and remote image upload. Local full-text prefetch is disabled remotely; local citation and note APIs remain in place. Connection-mode changes require a Zotero restart.
 - Exact versions exercised: Node 24.22.3, npm 9.2.0, Zotero 10.0.6 (Gecko 140.17.0esr), system Codex CLI 0.137.0, bridge-selected bundled Codex 0.159.3, `@agentclientprotocol/codex-acp` 2.1.1. The default shell Node was 22.22.1 and was not used for the passing checks. `npm ci` installed the unchanged lockfile.
-- Live Codex probe: two read-only/no-tool prompts in an isolated workspace; random token retained after process close and native `session/load` in a new process. The qualification harness is `npm run qualify:remote` with `ZOTERO_AGENT_LIVE=1`; it writes a versioned report beside its temporary workspace.
+- Live Codex probe: two read-only/no-tool prompts in an isolated workspace; random test phrase retained after process close and native `session/load` in a new process. The qualification harness is `npm run qualify:remote` with `ZOTERO_AGENT_LIVE=1`; it writes a versioned report beside its temporary workspace.
 - Automated coverage: fake ACP subprocesses, simultaneous sends, lost response/retry, ordered reconnect, no-client permissions, stale permission replies, cancellation during startup, backend death/partial output, missing/unqualified resume, command recovery, settings/unload, stopped application backup/restore, images, two existing Chat controllers and device-specific personal/group reference mapping.
-- Actual Gecko smoke: `ZMC_ZOTERO_BIN=/usr/bin/zotero npm run test:remote:zotero`, using the existing isolated-profile/data guards. Authenticated streaming, detach with continued work, history reload, explicit cancel and rendered remote chat/settings passed; screenshots were inspected. It did not use the real library or verify physical Macs.
+- Initial Gecko smoke (December 5): `ZMC_ZOTERO_BIN=/usr/bin/zotero npm run test:remote:zotero`, using the existing isolated-profile/data guards. Authenticated streaming, detach with continued work, history reload, explicit cancel and rendered remote chat/settings passed; screenshots were inspected. It did not use the real library or verify physical Macs.
+- Authentication follow-up (December 7): the focused Gecko check verifies automatic Tailscale sign-in, rejection of other accounts, removal of the retired credential, and connection settings with no credential field. The broader chat UI smoke currently times out on its distinct user/assistant DOM assertion; see the setup guide for current validation limits.
 - Existing local citation harness also passed in an isolated Zotero library: quote highlight, neighboring-page match, and missing-quote page fallback. Physical Mac navigation remains unverified.
 - Cursor follow-up: installed/authenticated CLI 2026.12.04-3564be9, added opt-in native ACP registration and remote selector. Live context retention across process restart and actual permission denial passed. The generic custom-agent resume restriction remains unchanged. See the setup guide for the separate Cursor enable/qualification flags.
 - Explicitly deferred features: remote Translate/compaction/custom skill management, arbitrary workspace downloads, deletion, automatic idle eviction, cross-backend handoff and historical migration. UI/API operations reject or disable these rather than operating on Mac resources. Save as note and rendered diagram saves remain local.
-- Next concrete acceptance step: deploy with the provided user-systemd template, qualify the deployed Codex/bridge pair, connect both Macs through their actual tunnels, and run the Mac/PDF/group/page-label scenarios below. A full backend-native-state disaster restore is still needed; the automated restore covers the application store/assets/archive/workspaces only.
+- Deployment update (December 7): the user-systemd service and persistent Tailscale Serve route are installed on mini-server. Next, connect both Macs through Tailscale and run the Mac/PDF/group/page-label scenarios below. A full backend-native-state disaster restore is still needed; the automated restore covers the application store/assets/archive/workspaces only.
 
 
 ## User requirements and boundaries
@@ -39,7 +40,7 @@ Status: experimental remote Codex slice implemented December 5, 2026. See [insta
 
 ```text
 Mac A Zotero panel ──┐
-                    ├── application API over Tailscale or SSH tunnel
+                    ├── application API over Tailscale Serve HTTPS
 Mac B Zotero panel ──┘                  │
                                       ▼
                          Ubuntu conversation service
@@ -158,7 +159,7 @@ For the first release, citations are the navigation mechanism. Remove remote ins
 - [x] Build a disposable Ubuntu harness using the existing ACP runtime and a Node spawner, with an isolated workspace and test conversation.
 - [ ] Exercise create, prompt, streaming, permissions, cancel, process restart and native session load.
 - [ ] Read a synchronized PDF by portable reference and produce a valid citation.
-- [ ] Verify the Mac plugin can connect to a minimal service through the intended tunnel/network path.
+- [ ] Verify the Mac plugin can connect through the intended Tailscale Serve HTTPS endpoint.
 - [x] Use two clients to demonstrate that disconnecting one does not end the agent turn and the other receives the recorded result. (Automated HTTP/Chat clients; physical Macs pending.)
 
 Exit condition: Codex context survives a backend process restart, events survive a client disconnect, and a citation opens the right local paper/page on a Mac. Record actual capabilities and failures. If an adapter lacks reliable resume, investigate that boundary before building the full UI integration; do not hide failure with transcript replay into a new session.
@@ -216,7 +217,7 @@ Exit condition: Codex and a qualified second backend share the application index
 - [x] Add a service supervisor configuration, health check, bounded logging and graceful shutdown.
 - [x] Verify whether Ubuntu Zotero must remain running for the configured writes and synchronization; document that dependency separately from CLI reads.
 - [x] Provide installation, connection, upgrade, backup and restore instructions.
-- [x] Bind to loopback for SSH forwarding by default. For direct Tailscale access, use a private listener plus application authentication/access restrictions. Verify the chosen transport's authentication and origin handling.
+- [x] Serve through a private Unix socket behind Tailscale Serve. Require an exact Tailscale login allowlist and preserve origin checks. No TCP listener, SSH forwarding or shared application credential is supported.
 - [x] Limit uploads, validate protocol inputs and resolve assets/workspaces only through server-managed IDs. Do not expose arbitrary client-supplied executable commands or filesystem paths.
 - [ ] Exercise restore from a disposable backup containing the service store, assets, workspaces and required native agent state.
 - [x] Preserve local histories. Do not automatically import or merge Mac native sessions. A later import can distinguish readable transcript archives from genuinely resumable migrated sessions.

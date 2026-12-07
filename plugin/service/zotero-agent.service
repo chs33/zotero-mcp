@@ -1,7 +1,8 @@
 # Install as ~/.config/systemd/user/zotero-agent.service after editing these paths.
+# Enable with systemctl --user enable --now zotero-agent.service.
+# Enable user lingering for startup at boot without a login (see docs/remote-agent.md).
 [Unit]
 Description=Zotero Agent conversation service
-After=network-online.target
 
 [Service]
 Type=simple
@@ -9,7 +10,7 @@ WorkingDirectory=%h/code/zotero-mcp/plugin
 EnvironmentFile=%h/.config/zotero-agent/environment
 # PATH in the environment file must include Node >=24 and zotero-cli/zotero-mcp.
 ExecStart=/bin/sh service/start.sh
-Restart=on-failure
+Restart=always
 RestartSec=5
 TimeoutStopSec=45
 KillMode=control-group
