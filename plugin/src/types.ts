@@ -22,6 +22,13 @@ export interface ZoteroRef {
   collectionKey?: string;
 }
 
+/** Stable across synced computers; `local` is only for an unsynced profile. */
+export type LibraryIdentity = { kind: "user" | "group" | "local"; id: string };
+/** Conversation subject, independent of the current reader and explicit attachments. */
+export type ChatScope =
+  | { kind: "library"; library?: LibraryIdentity; label?: string }
+  | { kind: "paper"; library: LibraryIdentity; itemKey: string; attachmentKey?: string; label: string };
+
 /** A small card of context attached to the next message. */
 export interface ContextChip {
   id: string;
@@ -89,8 +96,9 @@ export type ChatEvent =
 // ───────────────────────────── agent/ ─────────────────────────────
 
 export type BuiltinBackendId = "claude-code" | "codex" | "pi" | "opencode";
-export type BackendId = BuiltinBackendId | "custom";
-export type BackendValues<T> = Record<BuiltinBackendId, T> & Partial<Record<"custom", T>>;
+// Cursor is currently exposed only by the remote service, not the local setup picker.
+export type BackendId = BuiltinBackendId | "custom" | "cursor";
+export type BackendValues<T> = Record<BuiltinBackendId, T> & Partial<Record<"custom" | "cursor", T>>;
 
 /** A user-installed stdio ACP agent. Arguments are literal argv entries, never a shell command. */
 export interface CustomAgentConfig {
@@ -100,7 +108,7 @@ export interface CustomAgentConfig {
   env: Record<string, string>;
 }
 
-export interface ModelOption { id: string; name: string; description?: string }
+export interface ModelOption { id: string; name: string; description?: string; efforts?: ModeOption[]; defaultEffort?: string }
 export interface ModeOption { id: string; name: string; description?: string }
 
 /** Whether a backend can run here, as `detect()` measured it. `reason` is shown to the user when it cannot. */
@@ -239,7 +247,7 @@ export interface Spawner {
 export interface ItemHit { ref: ZoteroRef; title: string; subtitle: string; kind: "item" | "collection" | "annotation" | "page" }
 
 /** What "Save as note" hands the host. The i-th closed ```svg block of `markdown` becomes `images[i]` (a PNG); without one it stays code. */
-export interface NoteRequest { title?: string; markdown: string; images?: (NoteImage | null)[] }
+export interface NoteRequest { title?: string; markdown: string; images?: (NoteImage | null)[]; scope?: ChatScope }
 /** A PNG and the size to show it at in the note (CSS px). */
 export interface NoteImage { data: Uint8Array; width: number; height: number }
 /** `uri` selects the note in Zotero (`zotero://select/...`); `itemKey` is the parent item, absent for a standalone note. */
@@ -367,6 +375,8 @@ export interface Appearance {
 
 export interface SavedSession {
   id: string;
+  /** Missing on existing conversations: library chat. Never infer from transcript chips. */
+  scope?: ChatScope;
   title: string;
   /** The naming scheme this chat started under (the setting, snapshotted at its first message). Absent on chats saved before it existed: those behave as "agent". */
   titleSource?: "agent" | "paper" | "question";
@@ -393,7 +403,7 @@ export interface DoctorCheck {
 export interface PanelHost {
   /** Remote history is server-owned; no optimistic writes or local resume fallback. */
   remote?: {
-    start(id?: string): Promise<{ session: AgentSession; saved: SavedSession }>;
+    start(id?: string, scope?: ChatScope): Promise<{ session: AgentSession; saved: SavedSession }>;
     submit(session: AgentSession, text: string, chips: ContextChip[]): Promise<void>;
   };
   setRemoteToken?(token: string): Promise<void>;
@@ -402,6 +412,10 @@ export interface PanelHost {
 
   /** The chips for wherever the user's focus is now (open reader, library selection, text selection). */
   currentContext(): ContextChip[];
+  /** Subject for a new chat. No kind: reader -> paper, library view -> library. */
+  chatScope(kind?: ChatScope["kind"]): ChatScope;
+  /** Automatic context for this subject; library chats have no automatic paper attachments. */
+  contextForScope(scope: ChatScope): ContextChip[];
   onContextChange(cb: () => void): () => void;
   /** `@` mentions: items, collections and annotations matching `query`. */
   search(query: string): Promise<ItemHit[]>;

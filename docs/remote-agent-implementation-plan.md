@@ -17,7 +17,7 @@ Status: experimental remote Codex slice implemented December 5, 2026. See [insta
 - Automated coverage: fake ACP subprocesses, simultaneous sends, lost response/retry, ordered reconnect, no-client permissions, stale permission replies, cancellation during startup, backend death/partial output, missing/unqualified resume, command recovery, settings/unload, stopped application backup/restore, images, two existing Chat controllers and device-specific personal/group reference mapping.
 - Actual Gecko smoke: `ZMC_ZOTERO_BIN=/usr/bin/zotero npm run test:remote:zotero`, using the existing isolated-profile/data guards. Authenticated streaming, detach with continued work, history reload, explicit cancel and rendered remote chat/settings passed; screenshots were inspected. It did not use the real library or verify physical Macs.
 - Existing local citation harness also passed in an isolated Zotero library: quote highlight, neighboring-page match, and missing-quote page fallback. Physical Mac navigation remains unverified.
-- No `cursor-agent` or Cursor `agent` executable was present on PATH. Cursor remains unqualified/unregistered; no custom-agent resume restriction was removed.
+- Cursor follow-up: installed/authenticated CLI 2026.12.04-3564be9, added opt-in native ACP registration and remote selector. Live context retention across process restart and actual permission denial passed. The generic custom-agent resume restriction remains unchanged. See the setup guide for the separate Cursor enable/qualification flags.
 - Explicitly deferred features: remote Translate/compaction/custom skill management, arbitrary workspace downloads, deletion, automatic idle eviction, cross-backend handoff and historical migration. UI/API operations reject or disable these rather than operating on Mac resources. Save as note and rendered diagram saves remain local.
 - Next concrete acceptance step: deploy with the provided user-systemd template, qualify the deployed Codex/bridge pair, connect both Macs through their actual tunnels, and run the Mac/PDF/group/page-label scenarios below. A full backend-native-state disaster restore is still needed; the automated restore covers the application store/assets/archive/workspaces only.
 
@@ -204,7 +204,7 @@ Exit condition: the same conversation works on both Macs without relying on eith
 
 - [x] Introduce stable backend registration IDs and capability reporting while retaining existing vendor adapters.
 - [x] Advertise resume only after checking negotiated capabilities and testing the actual adapter/version.
-- [ ] Test Cursor initialization/authentication, new/load, streaming, cancel, permissions, images, model selection and history fidelity.
+- [x] Test Cursor initialization/authentication, new/load, streaming, cancel, permissions, images, model selection and history fidelity. Initialization, streaming, native context retention, model/mode changes, permission denial, cancellation and image recognition passed live on 2026.12.04-3564be9; deterministic history/restart and isolated Zotero selector tests pass.
 - [ ] Replace the current custom-agent resume prohibition only where supported; retain clear limits for unqualified agents.
 - [ ] Verify conversations from different backends appear in one index and resume on their recorded backend.
 - [ ] Represent an explicit cross-backend handoff as a new native session linked to the original conversation or branch. Preserve provenance and disclose summarized/transferred context.

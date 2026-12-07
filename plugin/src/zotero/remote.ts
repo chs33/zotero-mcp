@@ -4,6 +4,7 @@ import { RemoteClient, RemoteSession, savedConversation } from "../remote/client
 import type { HistoryPage } from "../remote/client.ts";
 import type { Conversation, Envelope, RemoteZoteroContext } from "../remote/protocol.ts";
 import { getApiKey } from "./keychain.ts";
+import { conversationScope } from "../remote/protocol.ts";
 
 export function remoteHost(local: PanelHost, win: any): PanelHost {
   const connection = local.getSettings().connection!;
@@ -17,18 +18,28 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
   const unavailable = async (): Promise<never> => { throw new Error("This operation is not yet supported in remote mode. Manage server files and skills on Ubuntu."); };
   const host: PanelHost = {
     ...local,
-    getSettings: () => ({ ...local.getSettings(), backend: "codex", translate: false }),
+    getSettings: () => ({ ...local.getSettings(), backend: local.getSettings().connection?.backendId === "cursor" ? "cursor" : "codex", translate: false }),
+    async setSettings(patch) {
+      if (patch.backend) {
+        const registered = await client.backends();
+        if (!registered.some(b => b.id === patch.backend)) throw new Error("Backend is not registered on Ubuntu");
+        const { backend, ...rest } = patch;
+        await local.setSettings({ ...rest, connection: { ...local.getSettings().connection!, backendId: backend } });
+      } else await local.setSettings(patch);
+    },
     runtime: {
       detect: () => client.backends(),
-      catalog: async () => ({ models: [], modes: [], efforts: [] }),
+      catalog: backend => client.catalog(backend),
       start: async () => { throw new Error("Use the server conversation lifecycle"); },
     },
     remote: {
-      async start(id) {
+      async start(id, scope) {
         let page = id ? loaded.get(id) : undefined;
         if (id) loaded.delete(id);
+        const settings = host.getSettings();
+        const selections = Object.fromEntries((["model", "mode", "effort"] as const).flatMap(key => settings[key][settings.backend] ? [[key, settings[key][settings.backend]]] : []));
         const c = id ? page?.conversation ?? await client.request<Conversation>(`/conversations/${id}`)
-          : (await client.command("create", { backendId: connection.backendId, title: "New conversation" })).result as Conversation;
+          : (await client.command("create", { backendId: local.getSettings().connection?.backendId ?? "codex", title: "New conversation", scope: conversationScope(scope), ...selections })).result as Conversation;
         const session = new RemoteSession(client, c, page?.cursor ?? 0, displayEvent);
         return { session, saved: savedConversation(c) };
       },
@@ -45,7 +56,11 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
         await (session as RemoteSession).submit({ clientId, text, context, imageAssetIds });
       },
     },
-    async sessions() { return (await client.request<Conversation[]>("/conversations")).map(savedConversation); },
+    async sessions() {
+      const conversations = await client.request<Conversation[]>("/conversations");
+      if (!Array.isArray(conversations)) throw new Error("This URL did not return a Zotero Agent chat list. Check that the service URL and port in Connection settings belong to Zotero Agent.");
+      return conversations.map(savedConversation);
+    },
     async loadEvents(id) { const page = await client.readAll(id); loaded.set(id, page); return page.events.map(displayEvent); },
     appendEvent: async () => {}, // server events must never be echoed into local storage
     deleteSession: unavailable,

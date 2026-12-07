@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentRuntime, AgentSession, BackendId, ChatEvent, StartOpts } from "../src/types.ts";
+import type { AgentRuntime, AgentSession, BackendId, Catalog, ChatEvent, StartOpts } from "../src/types.ts";
 import { catalogOf } from "../src/agent/runtime.ts";
 import { Assets } from "./assets.ts";
 import { Store } from "./store.ts";
-import { ServiceError, fields, id, object, string, submission } from "./protocol.ts";
+import { ServiceError, conversationScope, fields, id, object, string, submission } from "./protocol.ts";
+import { scopePrompt } from "../src/scope.ts";
 import type { Command, Conversation, Submission } from "./protocol.ts";
 
 export interface BackendRegistration {
@@ -33,6 +34,7 @@ export class ConversationService {
   private sessions = new Map<string, AgentSession>();
   private tasks = new Set<Promise<void>>();
   private closing = false;
+  private catalogs = new Map<string, Promise<Catalog>>();
   private stops = new Map<string, Extract<ChatEvent, { t: "turn_end" }>["stop"]>();
   constructor(opts: ServiceOptions) {
     this.opts = opts;
@@ -43,6 +45,23 @@ export class ConversationService {
   }
   backends() {
     return this.opts.backends.map(({ id, backend, label, resumeQualified }) => ({ id, backend, label, resumeQualified }));
+  }
+  catalog(backendId: string): Promise<Catalog> {
+    if (this.closing) throw new ServiceError(503, "Service is shutting down");
+    const b = this.registration(backendId);
+    let pending = this.catalogs.get(backendId);
+    if (!pending) {
+      pending = (async () => {
+        const cwd = join(this.opts.directory, "catalogs", b.id);
+        mkdirSync(cwd, { recursive: true, mode: 0o700 });
+        const session = await this.opts.runtime.start({ ...b.options, backend: b.backend, cwd, brief: "" });
+        try { return catalogOf(session, {}); }
+        finally { await session.close(); }
+      })();
+      this.catalogs.set(backendId, pending);
+      void pending.catch(() => this.catalogs.delete(backendId));
+    }
+    return pending;
   }
   private registration(id: string): BackendRegistration {
     const b = this.opts.backends.find(b => b.id === id);
@@ -66,10 +85,14 @@ export class ConversationService {
       let cmd: Command = { requestId, conversationId, operation, state: "completed" };
       if (operation === "create") {
         if (conversationId) throw new ServiceError(400, "Server allocates conversation IDs");
-        fields(args, ["backendId", "title"]);
+        fields(args, ["backendId", "title", "model", "mode", "effort", "scope"]);
+        const scope = conversationScope(args.scope);
+        if (scope.library?.kind === "user" && scope.library.id !== this.opts.userLibraryId) throw new ServiceError(400, "Personal library does not match server account");
+        const selections: Pick<Conversation, "model" | "mode" | "effort"> = {};
+        for (const key of ["model", "mode", "effort"] as const) if (args[key] !== undefined) selections[key] = string(args[key]);
         const b = this.registration(id(args.backendId));
         const now = Date.now();
-        const c: Conversation = { id: randomUUID(), backendId: b.id, backend: b.backend, title: string(args.title, 256), createdAt: now, updatedAt: now, status: "idle" };
+        const c: Conversation = { id: randomUUID(), scope, backendId: b.id, backend: b.backend, ...selections, title: string(args.title, 256), createdAt: now, updatedAt: now, status: "idle" };
         this.store.save(c);
         cmd = { ...cmd, conversationId: c.id, result: c };
       } else {
@@ -224,7 +247,7 @@ export class ConversationService {
         if (images.length && !session.supportsImages) throw new ServiceError(400, "Backend cannot accept images; submitted assets remain in history");
         const context = input.context.length ? `<zotero-context>\n${JSON.stringify(input.context)}\n</zotero-context>\n\n` : "";
         prompted = true;
-        await session.prompt({ text: context + input.text, ...(images.length ? { images } : {}) });
+        await session.prompt({ text: scopePrompt(this.store.get(id).scope) + "\n\n" + context + input.text, ...(images.length ? { images } : {}) });
       }
       this.finish(id, requestId, this.stops.get(requestId) === "error" ? "failed" : "completed");
     } catch (e) {
@@ -242,7 +265,8 @@ export class ConversationService {
     try {
       const s = await this.session(this.store.get(id));
       // Validate the whole patch before applying any setting.
-      if ((args.model && !s.models().some(m => m.id === args.model)) || (args.mode && !s.modes().some(m => m.id === args.mode)) || (args.effort && !s.efforts().some(m => m.id === args.effort))) throw new ServiceError(400, "Unsupported setting");
+      const efforts = (args.model ? s.models().find(m => m.id === args.model)?.efforts : undefined) ?? s.efforts();
+      if ((args.model && !s.models().some(m => m.id === args.model)) || (args.mode && !s.modes().some(m => m.id === args.mode)) || (args.effort && !efforts.some(m => m.id === args.effort))) throw new ServiceError(400, "Unsupported setting");
       if (args.model) await s.setModel(args.model);
       if (args.mode) await s.setMode(args.mode);
       if (args.effort) await s.setEffort(args.effort);
@@ -269,6 +293,7 @@ export class ConversationService {
     this.closing = true;
     await Promise.all([...this.sessions.values()].map(s => s.close().catch(() => {})));
     await Promise.all(this.tasks);
+    await Promise.allSettled(this.catalogs.values());
     // A start that was still in progress at shutdown may have produced a new session.
     await Promise.all([...this.sessions.values()].map(s => s.close().catch(() => {})));
     this.store.close();

@@ -47,6 +47,7 @@ export function createHttpServer(service: ConversationService, token: string, or
       if (req.method === "GET") {
         if (url.pathname === "/v1/health") data = { version: 1, ok: true };
         else if (url.pathname === "/v1/backends") data = service.backends();
+        else if (parts[1] === "backends" && parts.length === 4 && parts[3] === "catalog") data = await service.catalog(id(parts[2]));
         else if (url.pathname === "/v1/conversations") data = service.store.list();
         else if (parts[1] === "commands" && parts.length === 3) data = service.store.command(id(parts[2]));
         else if (parts[1] === "conversations" && parts.length === 3) data = service.store.get(id(parts[2]));

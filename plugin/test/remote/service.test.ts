@@ -33,6 +33,41 @@ function history(s: ConversationService, c: string): Envelope[] {
   }
 }
 
+test("paper scope survives service restart and another client; legacy chats stay library chats", async t => {
+  const dir = tempDir("remote-scopes-");
+  let s = fixture(dir); t.after(() => s.close());
+  const scope = { kind: "paper", library: { kind: "user", id: "42" }, itemKey: "PAPER001", attachmentKey: "ATT00001", label: "Paper A" };
+  const c = s.execute(req("create", { backendId: "codex", title: "Paper A", scope })).conversationId;
+  await done(s, s.execute(req("submit", input("SCENARIO:echo"), c)));
+  const native = s.store.get(c).nativeSessionId;
+  await s.close(); s = fixture(dir);
+  assert.deepEqual(savedConversation(s.store.get(c)).scope, scope);
+  await done(s, s.execute(req("submit", { ...input("SCENARIO:echo"), clientId: "mac-b",
+    context: [{ library: { kind: "user", id: "42" }, itemKey: "PAPER002" }] }, c)));
+  assert.equal(s.store.get(c).nativeSessionId, native);
+  const responses = history(s, c).flatMap(e => e.event.t === "text" ? [e.event.delta] : []).join("");
+  assert.match(responses, /zotero-chat-scope/);
+  assert.match(responses, /PAPER001/);
+  assert.deepEqual(s.store.get(c).scope, scope, "submitted extra context does not rebind the subject");
+  const legacy = create(s);
+  s.store.save({ ...s.store.get(legacy), scope: undefined });
+  await done(s, s.execute(req("submit", { ...input("SCENARIO:echo"), context: [{ library: { kind: "user", id: "42" }, itemKey: "PAPER001" }] }, legacy)));
+  assert.deepEqual(savedConversation(s.store.get(legacy)).scope, { kind: "library" });
+  assert.match(history(s, legacy).flatMap(e => e.event.t === "text" ? [e.event.delta] : []).join(""), /\\?"kind\\?":\\?"library\\?"/);
+});
+
+test("remote scope rejects local IDs, wrong accounts, malformed papers and attempts to change scope", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const createWith = (scope: unknown) => s.execute(req("create", { backendId: "codex", title: "Test", scope }));
+  assert.throws(() => createWith({ kind: "library", library: { kind: "local", id: "1" } }), /stable/);
+  assert.throws(() => createWith({ kind: "library", library: { kind: "user", id: "99" } }), /account/);
+  assert.throws(() => createWith({ kind: "paper", library: { kind: "user", id: "42" }, label: "Paper", itemKey: "bad" }), /key/);
+  const c = create(s);
+  assert.deepEqual(s.store.get(c).scope, { kind: "library" }, "old clients create library chats");
+  assert.throws(() => s.execute(req("settings", { scope: { kind: "library" } }, c)), /Unknown field/);
+  assert.throws(() => s.execute(req("submit", { ...input("hello"), scope: { kind: "library" } }, c)), /Unknown field/);
+});
+
 test("acceptance is durable, repeated sends deduplicate and competing sends are busy", async t => {
   const s = fixture(); t.after(() => s.close());
   const c = create(s);
@@ -139,6 +174,12 @@ test("HTTP clients disconnect/reconnect using ordered cursors, with auth and val
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   assert.equal((await fetch(`${base}/health`)).status, 401);
   assert.equal((await fetch(`${base}/health`, { headers: { ...headers, Origin: "https://evil.invalid" } })).status, 403);
+  assert.equal((await fetch(`${base}/backends/codex/catalog`)).status, 401);
+  const catalogResponse = await fetch(`${base}/backends/codex/catalog`, { headers });
+  assert.equal(catalogResponse.status, 200);
+  assert.ok((await catalogResponse.json()).models.length);
+  assert.equal(s.store.list().length, 0);
+  assert.equal((await fetch(`${base}/backends/missing/catalog`, { headers })).status, 400);
   const post = async (value: unknown) => { const r = await fetch(`${base}/commands`, { method: "POST", headers, body: JSON.stringify(value) }); assert.equal(r.status, 200); return r.json() as Promise<Command>; };
   const c = (await post(req("create", { backendId: "codex", title: "Two clients" }))).conversationId;
   const cmd = await post(req("submit", input("SCENARIO:slow"), c));

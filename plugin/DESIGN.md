@@ -209,6 +209,16 @@ The workspace (`<profile>/zotero-chat/workspace`) gets the skill via `zotero-mcp
 
 ## UI (ui/)
 
+### Conversation scope
+
+`types.ts` defines `ChatScope`, persisted in `SavedSession` and the remote `Conversation`. Missing scope always means library chat; never infer a subject from old message chips. `scope.ts` shares subject matching, automatic paper-context filtering and the per-turn scope block between local UI and remote service. `zotero/scope.ts` resolves synced user/group identities to this machine's library IDs; unsynced local identities remain local-only.
+
+Paper chats use the parent item as their identity and carry an optional PDF attachment. Reader changes update context only when they belong to that subject. Library chats attach no reader context automatically; manual chips work in either scope. A scope switch opens another saved/native conversation, never relabels the running one. Explicit switching resumes the latest chat for that subject; New chat creates another under the current scope. Local turns must finish or be stopped before a scope switch. Remote switching detaches without cancelling server work. History can filter all/library/paper/current-paper chats.
+
+Save as note receives the conversation scope, captured before asynchronous answer or diagram conversion. Paper destinations are resolved from that scope, never from current reader focus. Library notes are standalone. Missing parents/libraries fail without falling back to an unrelated paper. Scope is a research-context policy, not a tool-access sandbox. Collection filters and automatic reader-tab routing are deferred.
+
+`test/scope.test.ts`, `test/zotero/scope.test.ts`, the remote service tests and `test/ui/scopes.mjs` cover migration, subject retention, cross-library identities, remote resume, note destinations and navigation. The browser script also captures light/dark layouts at 320/420/700 px.
+
 Shadow DOM, vanilla TypeScript, no framework (small `h()` helper), `marked` for the Markdown lexer. **Never `innerHTML` with
 agent text**: the panel runs in a privileged window and the agent reads the web. Build DOM from tokens; links may be
 `http(s):` or `zotero:` only; images only `data:`; no raw HTML, except the formatting Zotero notes have and Markdown

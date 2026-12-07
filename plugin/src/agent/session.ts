@@ -9,6 +9,7 @@
 // - An agent->client request that goes unanswered stalls the agent: permission requests are answered
 //   through respondPermission(), cancel() answers all pending ones "cancelled", close() too.
 // - The model is sent explicitly after session/new / session/load (a bridge's default may be old).
+import { cursorModels, splitCursorModel } from "./cursor-models.ts";
 import type { AgentSession, BackendId, ChatEvent, ModeOption, ModelOption, PermissionOption, PromptInput, StartOpts, ToolKind, ToolStatus, Usage } from "../types.ts";
 import type { AcpClient, InitializeResult } from "./acp.ts";
 import type { BackendSpec } from "./backends.ts";
@@ -36,6 +37,7 @@ interface Offers {
   effortConfigId?: string;
   /** Suffix-style backends (codex): the levels each base model comes in, in the bridge's order. */
   levels?: Map<string, string[]>;
+  cursorWires?: Map<string, Map<string, string>>;
 }
 
 const TOOL_KINDS: ToolKind[] = ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"];
@@ -147,6 +149,16 @@ function configOption(res: Obj, category: string): Obj | undefined {
   return objs(res["configOptions"]).find((o) => o["category"] === category);
 }
 
+/** Cursor can advertise both a thinking toggle and a reasoning effort: prefer the effort. */
+function thoughtOption(res: Obj): Obj | undefined {
+  const options = objs(res["configOptions"]).filter(o => o["category"] === "thought_level");
+  for (const id of ["effort", "reasoning", "reasoning_effort", "thought_level"]) {
+    const option = options.find(o => o["id"] === id);
+    if (option) return option;
+  }
+  return options[0];
+}
+
 /** `gpt-6-luna[high]` -> ["gpt-6-luna", "high"]. */
 function splitLevel(id: string): [string, string] | null {
   const m = /^(.+)\[([^\]]+)\]$/.exec(id);
@@ -215,12 +227,19 @@ function readCatalog(res: Obj, backend: BackendSpec): Offers {
     cat.efforts = all.map((id) => ({ id, name: id }));
     cat.levels = levels;
   } else {
-    const effortOpt = configOption(res, "thought_level");
+    const effortOpt = thoughtOption(res);
     if (effortOpt) {
       cat.efforts = readOptions(effortOpt["options"], true);
       cat.currentEffort = str(effortOpt["currentValue"]);
       cat.effortConfigId = str(effortOpt["id"]);
     }
+  }
+  if (backend.id === "cursor" && cat.models.some(m => splitCursorModel(m.id))) {
+    const grouped = cursorModels(cat.models);
+    cat.models = grouped.models; cat.cursorWires = grouped.wires;
+    const current = cat.currentModel && splitCursorModel(cat.currentModel);
+    if (current) { cat.currentModel = current.base; cat.currentEffort = current.effort; }
+    cat.efforts = cat.models.find(m => m.id === cat.currentModel)?.efforts ?? [];
   }
   if (backend.permissionModes) {
     const modes = asObj(res["modes"]);
@@ -303,7 +322,7 @@ export class AcpAgentSession implements AgentSession {
    */
   static async open(client: AcpClient, spec: BackendSpec, opts: StartOpts): Promise<AcpAgentSession> {
     try {
-      const init = await client.initialize();
+      const init = await client.initialize(spec.id === "cursor");
       // A probe (catalog) must not litter the user's own session list: Claude's SDK takes persistSession: false. A locked
       // session's brief is a string, which replaces Claude Code's own prompt instead of appending to it.
       const meta = spec.briefVia !== "system-prompt" ? {}
@@ -329,6 +348,17 @@ export class AcpAgentSession implements AgentSession {
         sessionId = id;
       }
       const session = new AcpAgentSession(client, spec, sessionId, init, readCatalog(res, spec), spec.briefVia === "first-prompt" && !opts.resumeSessionId ? opts.brief : undefined);
+      if (spec.id === "cursor" && !session.#catalog.cursorWires) {
+        // Cursor's extension includes each model's parameters, including before that model is selected.
+        const listing = asObj(await client.request("cursor/list_available_models", {}).catch(() => undefined));
+        for (const model of session.#catalog.models) {
+          const entry = objs(listing?.["models"]).find(o => o["value"] === model.id);
+          if (!entry) continue;
+          const effort = thoughtOption(entry);
+          model.efforts = effort ? readOptions(effort["options"], true) : [];
+          model.defaultEffort = str(effort?.["currentValue"]);
+        }
+      }
       session.#banner = str(asObj(asObj(res["_meta"])?.["piAcp"])?.["startupInfo"]);
       // A resumed session reports the model it had, not the agent's default.
       if (!opts.resumeSessionId) session.#defaultModel = session.currentModel();
@@ -382,7 +412,7 @@ export class AcpAgentSession implements AgentSession {
   }
 
   efforts(): ModeOption[] {
-    return this.#catalog.efforts;
+    return this.#catalog.cursorWires ? this.#catalog.models.find(m => m.id === this.currentModel())?.efforts ?? [] : this.#catalog.efforts;
   }
   currentEffort(): string | undefined {
     return this.#catalog.currentEffort;
@@ -392,7 +422,11 @@ export class AcpAgentSession implements AgentSession {
   #take(fresh: Offers, models: boolean): void {
     const c = this.#catalog;
     if (models && fresh.models.length) {
-      c.models = fresh.models;
+      c.models = fresh.models.map(model => {
+        const previous = c.models.find(m => m.id === model.id);
+        return previous ? { ...previous, ...model } : model;
+      });
+      if (fresh.cursorWires) c.cursorWires = fresh.cursorWires;
       if (fresh.currentModel) c.currentModel = fresh.currentModel;
     }
     if (fresh.modes.length) {
@@ -409,6 +443,20 @@ export class AcpAgentSession implements AgentSession {
 
   /** The id set_model wants. Suffix-style (codex): base + level, keeping `want` when this model has it, else its default (medium, else the first). */
   #wire(id: string, want: string | undefined): { base: string; level?: string; wire: string } {
+    if (this.#catalog.cursorWires) {
+      const split = splitCursorModel(id);
+      const base = split?.base ?? id;
+      const variants = this.#catalog.cursorWires?.get(base);
+      if (!variants?.size) return { base: id, wire: id };
+      const asked = split?.effort ?? want;
+      const level = asked && variants.has(asked) ? asked : this.#catalog.models.find(m => m.id === base)!.defaultEffort!;
+      return { base, level, wire: variants.get(level)! };
+    }
+    // Migrate model IDs saved by the older Cursor variant picker to the bare family ID.
+    if (this.#spec.id === "cursor" && id.includes("[")) {
+      const base = id.split("[")[0]!;
+      return { base, wire: base };
+    }
     if (this.#spec.effortVia !== "model-suffix") return { base: id, wire: id };
     const x = splitLevel(id);
     const base = x ? x[0] : id;
@@ -426,6 +474,7 @@ export class AcpAgentSession implements AgentSession {
    * does not serve with -32603 "Unknown ACP ext method", not -32601, so a wrong first call ends the switch.
    */
   #modelVia(): "config_option" | "set_model" {
+    if (this.#spec.id === "cursor" && this.#catalog.modelConfigId) return this.#catalog.cursorWires ? "set_model" : "config_option";
     if (this.#catalog.modelSource === "models") return "set_model";
     if (this.#catalog.modelSource === "config") return "config_option";
     return this.#spec.modelVia;
@@ -452,7 +501,10 @@ export class AcpAgentSession implements AgentSession {
         } else {
           this.#catalog.currentModel = target.base;
         }
-        if (this.#spec.effortVia === "model-suffix") {
+        if (this.#catalog.cursorWires) {
+          this.#catalog.currentModel = target.base;
+          this.#catalog.currentEffort = target.level;
+        } else if (this.#spec.effortVia === "model-suffix") {
           if (target.level) this.#catalog.currentEffort = target.level;
         } else if (prevEffort && this.#catalog.currentEffort !== prevEffort && this.#catalog.efforts.some((e) => e.id === prevEffort)) {
           // A bridge may reset the effort on a model change; keep the user's when the new model has it.
@@ -470,6 +522,12 @@ export class AcpAgentSession implements AgentSession {
 
   async setEffort(id: string): Promise<void> {
     const c = this.#catalog;
+    if (c.cursorWires) {
+      const wire = c.currentModel && c.cursorWires?.get(c.currentModel)?.get(id);
+      if (!wire) throw new Error(`this model has no effort level "${id}"`);
+      await this.setModel(wire);
+      return;
+    }
     if (this.#spec.effortVia === "model-suffix") {
       const base = c.currentModel;
       if (!base || !c.levels?.get(base)?.includes(id)) throw new Error(`${base ?? "this model"} has no effort level "${id}"`);

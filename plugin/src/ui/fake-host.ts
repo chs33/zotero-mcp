@@ -5,6 +5,8 @@ import { repeatLine } from "./economy.ts";
 import { t } from "../i18n.ts";
 import { DIAGRAM_ANSWER, MERMAID_ANSWER } from "./fake-diagrams.ts";
 import { FakeSkills } from "./fake-skills.ts";
+import { paperContext } from "../scope.ts";
+import type { ChatScope } from "../types.ts";
 import type {
   AgentRuntime, AgentSession, BackendId, BackendStatus, Catalog, ChatEvent, ContextChip, DoctorCheck, ItemHit, NoteRequest, PanelHost,
   PanelSettings, PermissionOption, PromptInput, SavedSession, StartOpts, ZoteroRef,
@@ -63,10 +65,11 @@ interface Sim {
   saved: { name: string; mime: string; size: number; head: string }[];
   saveTo: string | null;
   /** What saveNote() was handed (images as their size and PNG signature), and the error it throws next (null = it works). */
-  notes: { title?: string; markdown: string; images: ({ width: number; height: number; size: number; png: boolean } | null)[] }[];
+  notes: { title?: string; markdown: string; scope?: ChatScope; images: ({ width: number; height: number; size: number; png: boolean } | null)[] }[];
   noteFails: string | null;
   speed: number;
   setContext(kind: "item" | "selection" | "area" | "none"): void;
+  setContextChips(chips: ContextChip[]): void;
   setTheme(t: "light" | "dark"): void;
   /** Settings saved somewhere else (Zotero's Settings pane): the panel hears of it as it would from the pref observer. */
   setSettingsElsewhere(patch: Partial<PanelSettings>): void;
@@ -129,7 +132,7 @@ function chipFromHit(hit: ItemHit): ContextChip {
   return { id: `${kind}:${hit.ref.itemKey ?? hit.ref.collectionKey}:${hit.ref.annotationKey ?? ""}`, kind, label: hit.kind === "collection" ? hit.title : hit.subtitle.split(" · ")[0] || hit.title, auto: false, pinned: false, ref: hit.ref, text: hit.title };
 }
 
-const ITEM_CHIP: ContextChip = { id: "reader:BM2004AB", kind: "reader", label: "Bertrand and Mullainathan 2004", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "BM2004AB", attachmentKey: "ATT00001", pageIndex: 6, pageLabel: "997" } };
+const ITEM_CHIP: ContextChip = { id: "reader:ATT00001", kind: "reader", label: "Bertrand and Mullainathan 2004", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "BM2004AB", attachmentKey: "ATT00001", pageIndex: 6, pageLabel: "997" } };
 const SELECTION_CHIP: ContextChip = { id: "selection:1", kind: "selection", label: "Text Selection", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "BM2004AB", pageIndex: 6 }, text: "The table reports, for the entire sample and different subsamples of sent resumes, the callback rates for applicants with a White-sounding name." };
 const AREA_CHIP: ContextChip = { id: "area:1", kind: "area", label: "Selected Area · p.19", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "LUND2021", pageIndex: 18, pageLabel: "19", annotationKey: "ANNAREA1" }, image: { mime: "image/png", data: AREA_PNG } };
 
@@ -209,7 +212,8 @@ class FakeSession implements AgentSession {
     this.sim.prompts.push(input);
     this.cancelled = false;
     const turn = `turn-${++this.turnNo}-${this.sessionId}`;
-    const q = input.text.toLowerCase();
+    // Scope instructions are host context, not requests to trigger a fake permission/plan scenario.
+    const q = input.text.replace(/<zotero-chat-scope>[\s\S]*?<\/zotero-chat-scope>/g, "").toLowerCase();
     this.emit({ t: "turn_start", turn });
     // "retitle" anywhere in the question: the agent names the session mid-turn (ACP session_info_update).
     if (q.includes("retitle")) this.emit({ t: "session_title", title: "The audit-study question, summarised by the agent" });
@@ -315,6 +319,7 @@ export class FakeHost implements PanelHost {
         { id: "opencode", label: "OpenCode", available: true },
       ],
       setContext: (k) => { this.ctx = k === "none" ? [] : k === "selection" ? [ITEM_CHIP, SELECTION_CHIP] : k === "area" ? [{ ...ITEM_CHIP, id: "reader:LUND2021", label: "Lundberg 2021 - The G…", ref: { libraryID: 1, itemKey: "LUND2021" } }, AREA_CHIP] : [ITEM_CHIP]; for (const cb of [...this.ctxCbs]) cb(); },
+      setContextChips: (chips) => { this.ctx = chips; for (const cb of [...this.ctxCbs]) cb(); },
       setTheme: (t) => { this._theme = t; for (const cb of [...this.themeCbs]) cb(); },
       setSettingsElsewhere: (patch) => { this.settings = { ...this.settings, ...patch }; for (const cb of [...this.settingsCbs]) cb(); },
     };
@@ -355,6 +360,15 @@ export class FakeHost implements PanelHost {
 
   // --- context
   currentContext() { return this.ctx; }
+  chatScope(kind?: ChatScope["kind"]): ChatScope {
+    const c = this.ctx.find(c => c.kind === "reader" || c.kind === "item");
+    const library = { kind: "user" as const, id: "42" };
+    if (c?.ref.itemKey && (kind === "paper" || (!kind && c.kind === "reader"))) return {
+      kind: "paper", library, itemKey: c.ref.itemKey, attachmentKey: c.ref.attachmentKey, label: this.paperTitle([c]) || c.label,
+    };
+    return { kind: "library", library, label: "My Library" };
+  }
+  contextForScope(scope: ChatScope): ContextChip[] { return paperContext(scope, 1, this.currentContext()); }
   onContextChange(cb: () => void) { this.ctxCbs.add(cb); return () => { this.ctxCbs.delete(cb); }; }
   async search(query: string): Promise<ItemHit[]> {
     await sleep(this.sim.speed ? 150 : 0);
@@ -469,7 +483,7 @@ export class FakeHost implements PanelHost {
     await sleep(this.sim.speed ? 150 : 0);
     if (this.sim.noteFails) throw new Error(this.sim.noteFails);
     const images = (n.images ?? []).map((i) => (i ? { width: i.width, height: i.height, size: i.data.length, png: i.data[0] === 0x89 && i.data[1] === 0x50 } : null));
-    this.sim.notes.push({ ...(n.title ? { title: n.title } : {}), markdown: n.markdown, images });
+    this.sim.notes.push({ ...(n.title ? { title: n.title } : {}), markdown: n.markdown, scope: n.scope, images });
     const key = `NOTE${String(this.sim.notes.length).padStart(4, "0")}`;
     return { noteKey: key, itemKey: "BM2004AB", uri: `zotero://select/library/items/${key}` };
   }
@@ -478,7 +492,7 @@ export class FakeHost implements PanelHost {
   async removeImage() { this.sim.image = null; }
   /** What each backend's own CLI takes to continue a session; the folder is quoted for the shell. */
   resumeCommand(s: SavedSession) {
-    if (s.backend === "custom") return null;
+    if (s.backend === "custom" || s.backend === "cursor") return null;
     const cmd = { "claude-code": `claude --resume ${s.agentSessionId}`, codex: `codex resume ${s.agentSessionId}`, pi: `pi --session ${s.agentSessionId}`, opencode: `opencode --session ${s.agentSessionId}` }[s.backend];
     return s.agentSessionId ? `cd '${s.cwd.replace(/'/g, "'\\''")}' && ${cmd}` : null;
   }

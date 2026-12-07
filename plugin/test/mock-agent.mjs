@@ -91,7 +91,27 @@ function update(sessionId, u) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const CURSOR_MODELS = [{ modelId: "auto-smart[optimize_for=balanced]", name: "Auto Balance" }, { modelId: "composer-2.5[fast=false]", name: "Composer 2.5" }];
+for (const reasoning of ["medium", "low", "high"]) CURSOR_MODELS.push({ modelId: `gpt-6-sol[context=272k,reasoning=${reasoning},fast=false]`, name: `GPT-6 Sol ${reasoning}` });
+const CURSOR_MODES = ["agent", "plan", "ask"].map(id => ({ id, name: id }));
+const cursorParameterized = () => variant === "cursor" && !process.env.MOCK_CURSOR_LEGACY && initParams?.clientCapabilities?._meta?.parameterizedModelPicker === true;
+const CURSOR_FAMILIES = [{ modelId: "auto-smart", name: "Auto Balance" }, { modelId: "composer-2.5", name: "Composer 2.5" }, { modelId: "gpt-6-sol", name: "GPT-6 Sol" }, { modelId: "claude-opus-5", name: "Claude Opus 5" }];
+function cursorParameters(s) {
+  if (!["gpt-6-sol", "claude-opus-5"].includes(s.model)) return [];
+  return [
+    ...(s.model === "claude-opus-5" ? [{ id: "thinking", category: "thought_level", type: "select", currentValue: "true", options: [{ value: "false", name: "Off" }, { value: "true", name: "On" }] }] : []),
+    { id: s.model === "gpt-6-sol" ? "reasoning" : "effort", category: "thought_level", type: "select", currentValue: s.effort, options: ["low", "medium", "high"].map(value => ({ value, name: value })) },
+  ];
+}
 function configOptions(s) {
+  if (cursorParameterized()) return [
+    { id: "model", category: "model", type: "select", currentValue: s.model, options: CURSOR_FAMILIES.map(m => ({ value: m.modelId, name: m.name })) },
+    ...cursorParameters(s),
+  ];
+  if (variant === "cursor") return [
+    { id: "model", category: "model", type: "select", currentValue: s.model, options: CURSOR_MODELS.map(m => ({ value: m.modelId, name: m.name })) },
+    { id: "mode", category: "mode", type: "select", currentValue: s.mode, options: CURSOR_MODES.map(m => ({ value: m.id, name: m.name })) },
+  ];
   if (variant === "omp") {
     return [
       { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: s.mode, options: OMP_MODES.map((m) => ({ value: m.id, name: m.name, description: m.description })) },
@@ -124,6 +144,10 @@ function configOptions(s) {
 
 function sessionResult(id, s) {
   const result = { sessionId: id, configOptions: configOptions(s) };
+  if (variant === "cursor") {
+    result.modes = { currentModeId: s.mode, availableModes: CURSOR_MODES };
+    result.models = { currentModelId: s.model, availableModels: cursorParameterized() ? CURSOR_FAMILIES : CURSOR_MODELS };
+  }
   if (variant === "omp") result.modes = { currentModeId: s.mode, availableModes: OMP_MODES };
   if (variant === "claude") result.modes = { currentModeId: s.mode, availableModes: MODES };
   if (variant === "codex") {
@@ -137,9 +161,9 @@ function sessionResult(id, s) {
   return result;
 }
 
-const initialModel = () => (variant === "omp" ? "zhipu-coding-plan/glm-5.3-flash" : variant === "opencode" ? "opencode/big-pickle" : variant === "codex" ? "gpt-6-sol[medium]" : (variant === "claude" && process.env.ANTHROPIC_MODEL) || "opus"); // claude-agent-acp starts on ANTHROPIC_MODEL
+const initialModel = () => (variant === "cursor" ? (cursorParameterized() ? "auto-smart" : CURSOR_MODELS[0].modelId) : variant === "omp" ? "zhipu-coding-plan/glm-5.3-flash" : variant === "opencode" ? "opencode/big-pickle" : variant === "codex" ? "gpt-6-sol[medium]" : (variant === "claude" && process.env.ANTHROPIC_MODEL) || "opus"); // claude-agent-acp starts on ANTHROPIC_MODEL
 const initialEffort = () => (variant === "pi" || variant === "omp" ? "high" : "medium");
-const initialMode = () => (variant === "omp" ? "default" : variant === "codex" ? "agent" : variant === "opencode" ? "build" : "auto");
+const initialMode = () => (variant === "cursor" ? "agent" : variant === "omp" ? "default" : variant === "codex" ? "agent" : variant === "opencode" ? "build" : "auto");
 
 async function handle(msg) {
   const { id, method, params } = msg;
@@ -156,6 +180,10 @@ async function handle(msg) {
         agentInfo: { name: "mock-acp", version: "0.0.0" },
         authMethods: [],
       });
+
+    case "cursor/list_available_models":
+      if (!cursorParameterized()) return fail(-32601, "Method not found");
+      return reply({ models: CURSOR_FAMILIES.map(m => ({ value: m.modelId, name: m.name, configOptions: cursorParameters({ model: m.modelId, effort: "medium" }) })) });
 
     case "session/new": {
       if (process.env.MOCK_NEW === "hang") return;
@@ -206,6 +234,12 @@ async function handle(msg) {
     }
 
     case "session/set_model": {
+      if (cursorParameterized()) return fail(-32602, "Use config options to receive updated parameters");
+      if (variant === "cursor") {
+        const s = sessions.get(params.sessionId);
+        if (!CURSOR_MODELS.some(m => m.modelId === params.modelId)) return fail(-32602, "Unknown model");
+        s.model = params.modelId; return reply({});
+      }
       if (variant === "omp") return fail(-32603, "Internal error", { details: `Unknown ACP ext method: ${method}` });
       if (variant === "opencode") {
         const s = sessions.get(params.sessionId);
@@ -224,6 +258,12 @@ async function handle(msg) {
     case "session/set_config_option": {
       if (variant === "codex") return fail(-32601, `"Method not found": ${method}`, { method });
       const s = sessions.get(params.sessionId);
+      if (cursorParameterized()) {
+        if (params.configId === "model" && CURSOR_FAMILIES.some(m => m.modelId === params.value)) { s.model = params.value; s.effort = "medium"; }
+        else if (cursorParameters(s).some(o => o.id === params.configId && o.id !== "thinking" && o.options.some(v => v.value === params.value))) s.effort = params.value;
+        else return fail(-32602, "Unknown Cursor parameter");
+        return reply({ configOptions: configOptions(s) });
+      }
       if (variant === "omp") {
         if (params.configId === "model" && OMP_MODELS.some((o) => o.value === params.value)) s.model = params.value;
         else if (params.configId === "mode" && OMP_MODES.some((m) => m.id === params.value)) s.mode = params.value;

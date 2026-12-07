@@ -5,6 +5,7 @@ import { DEFAULT_APPEARANCE } from "./appearance.ts";
 const level = (id: string, name: string, description?: string) => ({ id, name, ...(description ? { description } : {}) });
 
 export const CATALOGS: Record<BackendId, Catalog> = {
+  cursor: { models: [], modes: [], efforts: [] },
   custom: { models: [], modes: [], efforts: [] },
   "claude-code": {
     models: [

@@ -9,6 +9,7 @@ const browserName = process.argv.includes("--browser") ? process.argv[process.ar
 const browser = await launch(browserName);
 let n = 0;
 const test = async (name, fn, opts) => {
+  if (process.env.ZMC_UI_TEST_FILTER && !new RegExp(process.env.ZMC_UI_TEST_FILTER).test(name)) return;
   const page = await openPanel(browser, opts);
   try { await fn(page); console.log("PASS", name); n++; }
   catch (e) { console.error("FAIL", name, "\n", e); await page.screenshot({ path: `preview/shots/FAIL-behavior-${name.replace(/\W+/g, "-")}.png` }); process.exitCode = 1; }
@@ -124,23 +125,27 @@ await test("a failing search shows the error inside the popup", async (p) => {
   assert.match(await p.locator(".pop__status").innerText(), /local API/);
 });
 
-await test("pinning keeps a chip when the focus moves; dismissing hides it until it returns", async (p) => {
+await test("a paper anchor survives reader focus changes without duplicate chips; a new chat clears dismissal", async (p) => {
   await p.locator(".chip__pin").click();
   await sim(p, () => window.__zmc.sim.setContext("none"));
-  assert.match(await p.locator(".cchips").innerText(), /Bertrand/);
+  assert.match(await p.locator(".cchips").innerText(), /Are Emily and Greg/);
   await p.locator(".chip__pin").click(); // unpin
-  assert.equal(await p.locator(".cchips .chip").count(), 0);
+  assert.equal(await p.locator(".cchips .chip").count(), 1, "the conversation still belongs to the paper");
   await sim(p, () => window.__zmc.sim.setContext("item"));
   await p.locator(".chip").hover();
   await p.locator(".chip__x").click();
   assert.equal(await p.locator(".cchips .chip").count(), 0);
   await sim(p, () => window.__zmc.sim.setContext("none"));
   await sim(p, () => window.__zmc.sim.setContext("item"));
-  assert.equal(await p.locator(".cchips .chip").count(), 1, "back in focus: shown again");
+  assert.equal(await p.locator(".cchips .chip").count(), 0, "removing the subject chip lasts for this chat");
+  await p.getByRole("button", { name: "New chat", exact: true }).click();
+  assert.equal(await p.locator(".cchips .chip").count(), 1, "a new chat restores the subject chip");
 });
 
 await test("selected area tile: thumbnail, click goes to the annotation, × on hover removes it", async (p) => {
   await sim(p, () => window.__zmc.sim.setContext("area"));
+  await p.getByRole("button", { name: "Paper chat", exact: true }).click();
+  await p.waitForSelector(".thumb__img");
   assert.ok(await p.locator(".thumb__img").isVisible());
   const box = await p.locator(".thumb").boundingBox();
   assert.deepEqual([box.width, box.height], [72, 72], "a small tile, not a full-width card");
@@ -167,6 +172,7 @@ await test("selected area tile: thumbnail, click goes to the annotation, × on h
 
 await test("a tile's x shows on hover and removes it before sending", async (p) => {
   await sim(p, () => window.__zmc.sim.setContext("area"));
+  await p.getByRole("button", { name: "Paper chat", exact: true }).click();
   await p.locator(".thumb").hover();
   await p.locator(".thumb__x").click();
   assert.equal(await p.locator(".thumb").count(), 0);
@@ -174,6 +180,8 @@ await test("a tile's x shows on hover and removes it before sending", async (p) 
 
 await test("an unchanged area and selection go once; later turns only name them", async (p) => {
   await sim(p, () => window.__zmc.sim.setContext("area"));
+  await p.getByRole("button", { name: "Paper chat", exact: true }).click();
+  await p.waitForSelector(".thumb__img");
   for (const q of ["first", "second"]) { await send(p, q); await done(p); await p.waitForFunction((k) => window.__zmc.sim.prompts.length === k, q === "first" ? 1 : 2); }
   const [a, b] = await sim(p, () => window.__zmc.sim.prompts.map((x) => ({ text: x.text, images: x.images?.length ?? 0 })));
   assert.equal(a.images, 1);
@@ -666,7 +674,8 @@ await test("languages: Zotero in Chinese draws the panel in Chinese; the Interfa
   await p.getByRole("button", { name: "Back to the chat" }).click();
   assert.equal(await p.locator(".msg--user").count(), 1, "the chat is still there");
   assert.equal(await p.locator(".cin").inputValue(), "a draft");
-  assert.equal(await p.locator(".cin").getAttribute("placeholder"), "Ask about your library…");
+  assert.equal(await p.locator(".cin").getAttribute("placeholder"), "Ask about this paper");
+  assert.equal(await p.getByRole("button", { name: "Paper chat", exact: true }).getAttribute("aria-pressed"), "true");
 }, { params: { lang: "zh-CN" } });
 
 await test("settings saved elsewhere (Zotero's Settings pane) apply to the open panel at once, settings screen included", async (p) => {
@@ -1645,7 +1654,10 @@ await test("save as note: the answer goes to the host with its question as the t
   await p.waitForFunction(() => window.__zmc.shadow.querySelectorAll('.msg--assistant[data-state="end_turn"]').length === 2);
   await p.locator('button[aria-label="Save as a Zotero note"]').last().click();
   await p.waitForFunction(() => window.__zmc.sim.notes.length === 2);
-  assert.deepEqual(await sim(p, () => window.__zmc.sim.notes[1]), { title: "plain", markdown: "Plain **answer** with $x^2$.", images: [] });
+  const plainNote = await sim(p, () => window.__zmc.sim.notes[1]);
+  assert.equal(plainNote.scope.kind, "paper");
+  assert.equal(plainNote.scope.itemKey, "BM2004AB");
+  assert.deepEqual({ ...plainNote, scope: undefined }, { title: "plain", markdown: "Plain **answer** with $x^2$.", images: [], scope: undefined });
 });
 
 await test("a diagram's Add to a note saves that drawing alone, titled, with its PNG; the card says so", async (p) => {
@@ -1806,7 +1818,7 @@ await test("start with: the pinned items in slot order, only in an empty chat; a
   assert.equal(await p.locator(".ubub__text").first().innerText(), "/annotate-paper", "the transcript shows what was asked");
   const text = await lastPrompt(p);
   assert.match(text, INVOKE("annotate-paper"));
-  assert.match(text, /^<zotero-context>[\s\S]*Bertrand and Mullainathan 2004[\s\S]*<\/zotero-context>\n\nUse my/, "the context chips go first, as usual");
+  assert.match(text, /^<zotero-chat-scope>\n\{"kind":"paper"[\s\S]*<\/zotero-chat-scope>\n\n<zotero-context>[\s\S]*Bertrand and Mullainathan 2004[\s\S]*<\/zotero-context>\n\nUse my/, "the saved scope and context chips precede the skill instruction");
   assert.match(text, /for this request: what I have open\.$/);
   assert.deepEqual(await sim(p, () => window.__zmc.host.skills.used.map((u) => u.name)), ["annotate-paper"], "the skill was put in the agent's folder first");
   // the shortcut runs the same thing

@@ -1,8 +1,10 @@
-# Remote Zotero Agent (experimental Codex slice)
+# Remote Zotero Agent (experimental Codex and Cursor)
 
 The existing Zotero panel can use an Ubuntu conversation service. Local mode remains the default. The server owns agent processes, native session identity, workspaces, command acceptance, ordered transcripts, permissions and submitted images. Closing a panel only detaches; **Stop** explicitly cancels the server turn.
 
-This is the first implementation slice of [the implementation plan](remote-agent-implementation-plan.md), not certification of every phase. Automated two-client tests and an isolated Ubuntu Zotero smoke test pass. Real Codex native context survived a process restart. Two physical Macs, their tunnels, personal/group PDF synchronization and a full native-state disaster restore still require qualification. Cursor is not registered or advertised as resumable.
+Paper/library scope is stored with each server conversation and survives restart or reopening on another computer. A paper uses its stable Zotero user/group identity and parent item key, with an optional attachment key. Extra sources submitted with a turn do not change that subject. Existing conversations and older clients that omit scope use library chat. Update the service and plugin together before creating scoped conversations; an older service rejects the new creation field. Unsynced local-only library identities are supported in local mode, but cannot be sent to the remote service. Scope governs context and research focus, not agent permissions.
+
+This is the first implementation slice of [the implementation plan](remote-agent-implementation-plan.md), not certification of every phase. Automated two-client tests and an isolated Ubuntu Zotero smoke test pass. Real Codex native context survived a process restart. Two physical Macs, their tunnels, personal/group PDF synchronization and a full native-state disaster restore still require qualification. Cursor is opt-in and has its own native-resume qualification flag.
 
 ## Install on Ubuntu
 
@@ -76,6 +78,25 @@ Use the matching tunnel and Zotero URL below. For a supervised service, also set
 
 The service uses the launching environment's PATH and credentials. It does not read Mac API keys or accept client-supplied executable paths, workspace paths, environment overrides or bridge commands. Workspace preparation reuses `prepareWorkspace` and the existing research-skill installer.
 
+## Enable Cursor on Ubuntu
+
+Install Cursor CLI and run `agent login` as the service user. The desktop editor alone is insufficient. Add `~/.local/bin` to the service PATH (use an absolute path in the systemd environment file).
+
+```sh
+ZOTERO_AGENT_LIVE=1 ZOTERO_AGENT_QUALIFY_BACKEND=cursor npm run qualify:remote
+```
+
+After qualification passes, add these to the service environment and restart it when no turn is active:
+
+```sh
+export ZOTERO_AGENT_CURSOR_ENABLED=1
+export ZOTERO_AGENT_CURSOR_RESUME_QUALIFIED=1
+```
+
+Install the updated XPI on each client. In remote mode the composer lists only backends registered by Ubuntu; choose **Cursor** to start a new Cursor conversation. Settings → Connection also has **Agent for new conversations**. Existing conversations retain their original backend and native session. Changing remote selection does not change the client's local-mode backend preference. Models and Agent/Plan/Ask modes come from Cursor after the first turn; model IDs are preserved verbatim, including their parameter suffixes. Remote Translate and compaction remain unavailable.
+
+Measured on Cursor CLI **2026.12.04-3564be9**: authenticated ACP creation, streaming, native `session/load` with retained context after process restart, model/mode changes, image-content recognition, cancellation while awaiting approval, and a real shell permission request whose denial prevented a temporary-file write. The service never passes `--force`; approval requests follow the existing shared permission flow. Cursor's own saved permissions still apply.
+
 ## Connect each Mac
 
 For SSH forwarding, run this on **each Mac** and keep the tunnel running:
@@ -108,6 +129,7 @@ API version 1 uses authenticated HTTP JSON commands and cursor polling. Polling 
 | `GET /v1/backends` | Server registrations and qualified-resume flag |
 | `GET /v1/conversations` | Shared conversation index |
 | `GET /v1/conversations/ID` | Metadata, native identity, settings and status |
+| `GET /v1/backends/ID/catalog` | Models, modes and reasoning levels available before creating a chat |
 | `GET /v1/conversations/ID/history?after=N` | Events strictly after N, next cursor, status and pending permissions |
 | `GET /v1/commands/REQUEST_ID` | Existing command state/result |
 | `POST /v1/commands` | Versioned mutation with a client-generated request ID |
@@ -143,7 +165,7 @@ Before upgrading, stop the service, back up state, update the checkout and locke
 Take a **stopped-service** backup containing:
 
 1. The whole service data directory: SQLite store, assets, archives, workspaces and bridge versions. If copying a live database for some other purpose, use SQLite's backup mechanism; never copy only the main `.sqlite` file while WAL is active.
-2. The service account's native backend state (Codex's configured state directory, usually `~/.codex`), relevant credentials/configuration and persistent memory/skills. Protect this backup as secrets.
+2. The service account's native backend state (Codex's configured state directory, usually `~/.codex`; Cursor ACP state was measured under `~/.cursor/acp-sessions`), relevant credentials/configuration and persistent memory/skills. Protect this backup as secrets.
 3. The synchronized Zotero database/attachments and their independent Zotero/WebDAV recovery configuration as appropriate.
 
 Restore under the same service account and **same absolute workspace paths**, with compatible backend versions and native state. Restore token/configuration separately, start the service, check history, and qualify a disposable native session before continuing real work. Application transcripts alone cannot restore identical native context. Automated tests cover a stopped application-store/assets/archive/workspace copy and simulated interrupted-command recovery; a complete real native-state disaster restore remains a manual acceptance test.
@@ -160,12 +182,16 @@ npm run test:remote
 ZMC_ZOTERO_BIN=/path/to/zotero npm run test:remote:zotero
 ```
 
-Verified here on December 5, 2026: Node 24.22.3, Zotero 10.0.6, system Codex CLI 0.137.0, bridge-selected bundled Codex 0.159.3, codex-acp 2.1.1. The live probe demonstrated native context after process restart. Deterministic tests cover server/client disconnect, concurrent sends, permissions, partial streams, response loss, native-load errors, restart recovery, settings, image restore and two instances of the existing `Chat` controller. The isolated Gecko smoke test demonstrates authenticated streaming, detach, history and cancel.
+Verified here on December 5, 2026: Node 24.22.3, Zotero 10.0.6, system Codex CLI 0.137.0, bridge-selected bundled Codex 0.159.3, codex-acp 2.1.1. The live probe demonstrated native context after process restart. Deterministic tests cover server/client disconnect, concurrent sends, permissions, partial streams, response loss, native-load errors, restart recovery, settings, image restore and two instances of the existing `Chat` controller. The isolated Gecko smoke test demonstrates authenticated streaming, detach, history, cancel, and selecting Cursor through the composer. After the Cursor addition, the full suite has 391 passing tests and one skip; all 14 remote tests pass.
 
 Still deferred or requiring qualification:
 
 - Two physical Macs over the intended tunnel/tailnet, local citation/quote/annotation navigation and physical-page versus printed-label checks. Existing citation-opening code is unchanged.
 - Ubuntu PDF lookup and group scope, changed/missing PDFs, and new annotations with real synced libraries. Portable identity/page/selection serialization is tested; the brief instructs the existing tools to use the correct library and report missing resources, but these end-to-end cases are not certified. No server text cache or PDF hash reconciliation exists yet.
-- Cursor/other backend qualification, cross-backend handoff and native-session migration. The registry is extensible, but the shipping entry point exposes only Codex; the custom-agent resume prohibition remains intact.
+- Qualification of other backends, cross-backend handoff and native-session migration. Cursor is now opt-in alongside Codex; the custom-agent resume prohibition remains intact.
 - Remote Translate, custom skill management, compaction, conversation/native/workspace deletion and arbitrary workspace artifact downloads. These are explicitly disabled/rejected. Research skills are installed on Ubuntu; rendered diagrams and Save as note retain their existing local behavior. Submitted images can be downloaded by asset ID, but there is not yet an inline original-image viewer for reopened histories.
 - Full native-state restore, richer backend readiness diagnostics, idle process eviction, account mappings for unsigned-in Macs and localized strings for the experimental connection UI.
+
+New chats carry the model, mode and effort selected before the first prompt. Cursor reasoning effort is a separate choice, limited to the levels advertised for the selected model. Other native model parameters, such as context size and Fast, keep their Cursor-configured values. Existing chats retain their server-side settings.
+
+Cursor uses the `clientCapabilities._meta.parameterizedModelPicker` capability to expose separate model parameters. The plugin enables it, reads per-model choices through `cursor/list_available_models`, and uses `session/set_config_option` for model and effort changes. When both a thinking toggle and effort are offered, the effort control selects the reasoning level. Older agents that return only model variants retain the variant mapping fallback.

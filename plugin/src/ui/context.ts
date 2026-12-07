@@ -51,5 +51,5 @@ export class ChipState {
   clearAdded(): void { this.added = this.added.filter((x) => x.pinned); }
 
   /** A new chat starts clean, pinned or not. */
-  clearAll(): void { this.added = []; }
+  clearAll(): void { this.added = []; this.pinned.clear(); this.dismissed.clear(); }
 }

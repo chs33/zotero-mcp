@@ -24,7 +24,8 @@ mkdirSync(directory, { recursive: true, mode: 0o700 });
 const spawner = createNodeSpawner({ baseEnv: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined)) });
 const service = new ConversationService({ directory, userLibraryId,
   runtime: createRuntime({ spawner, bridgeDir: join(directory, "bridges"), nodePath: process.execPath }),
-  backends: [{ id: "codex", backend: "codex", label: "Codex", resumeQualified: process.env.ZOTERO_AGENT_CODEX_RESUME_QUALIFIED === "1", options: { auth: "subscription" } }],
+  backends: [{ id: "codex", backend: "codex", label: "Codex", resumeQualified: process.env.ZOTERO_AGENT_CODEX_RESUME_QUALIFIED === "1", options: { auth: "subscription" } },
+    ...(process.env.ZOTERO_AGENT_CURSOR_ENABLED === "1" ? [{ id: "cursor", backend: "cursor" as const, label: "Cursor", resumeQualified: process.env.ZOTERO_AGENT_CURSOR_RESUME_QUALIFIED === "1", options: { auth: "subscription" as const } }] : [])],
   prepare: async cwd => { await prepareWorkspace(spawner, cwd); }, brief: REMOTE_BRIEF,
 });
 const server = createHttpServer(service, token, (process.env.ZOTERO_AGENT_ORIGINS ?? "").split(",").filter(Boolean));

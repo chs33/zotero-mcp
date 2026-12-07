@@ -6,6 +6,21 @@ The agent is not restricted by the panel: it can search the web, run shell comma
 
 For a shared conversation history across desktop computers, the source checkout also includes an experimental [Ubuntu conversation service](remote-agent.md). Local mode remains the default; remote setup and its current qualification limits are documented separately.
 
+## Paper chat and library chat
+
+The panel has **Paper chat** and **Library chat** controls above the conversation:
+
+- **Paper chat** belongs to one paper. When the panel first opens in a reader, it starts with that paper. Its title stays visible, and moving to another reader tab does not change the conversation or interrupt an answer. Only the subject paper's page, selections and annotations are attached automatically. To switch to the newly opened paper's conversation, click **Paper chat**; in the library view, select one item first.
+- **Library chat** is an independent research conversation in the library selected when the chat starts. Browsing papers does not attach them automatically. Use `@`, the **+** menu or drag-and-drop to attach papers for comparison. Explicit attachments do not change the conversation's scope.
+
+Switching scope resumes the most recently used chat for that subject, or starts a new one if none exists. **New chat** starts another conversation with the current subject; a paper can have several chats. Unsent text is remembered while switching between chats in the open panel. Scope controls wait for a local answer to finish (or for **Stop**); remote turns continue on the server when you switch away.
+
+History lists all chats and labels their scope. Its filter shows paper chats, library chats, or just the current paper's chats. **All existing conversations are treated as library chats**, even if their earlier messages contain paper attachments. Their transcripts and native agent sessions are preserved.
+
+**Save as note** in a paper chat saves under that chat's paper, even when another paper is open. In a library chat it creates a standalone note in the chat's library (the personal library for older chats with no saved library identity). A missing paper or unavailable library produces an error instead of saving under an unrelated item.
+
+Scope controls automatic context and the research subject; it does not restrict the agent's tools or change its permission mode. Collection-specific scope and automatic conversation switching on reader-tab changes are not included.
+
 ## Install
 
 You need Zotero 7 or newer (developed and tested on Zotero 10), [`zotero-cli`](cli.md) on your PATH (`uv tool install zotero-mcp-server`), and Node.js. The plugin ships inside the `zotero-mcp-server` wheel:
@@ -114,7 +129,7 @@ Open them from the gear in the panel, or in Zotero's own Settings window under *
 
 - **Agent.** Which agent new chats use, how it signs in (subscription or API key, per agent; see below), and for each one its default model, reasoning effort (Claude's effort, Codex's low to max, pi's thinking level) and permission mode. The lists come from the agent itself, so they show what your account really offers. The button under the message box (the model name, with the effort level beside it) opens one menu to switch the agent (a chat that already has messages asks first, since another agent starts a new chat), pick a model, and set the effort on a slider. **Default** marks the model the agent itself uses when you have not chosen one (pi's own default, Claude's, Codex's); choosing it again clears your choice, here and in the settings, where it is the Default option. A short list shows the first four models and the rest under More models. A long one (pi lists every OpenRouter model) has a search field: just start typing (or press /), every word must match the name or id, Down moves into the results, Enter picks the first match, Esc clears the search and then closes. Your current model and the default come first, then the providers you set up yourself, then the big cloud lists, each under its provider's name.
 - **Appearance.** Glass (frosted, translucent cards and menus; on by default, off is the flat look), the accent colour (Mono, black and white, by default; red and five more swatches, or any colour from the picker or as a hex code; text on it stays readable), a background (Plain by default, a soft Glow, five gradients, or a picture of your own, with its visibility and blur), text size, and density. Changes show as you make them. A picture is shrunk to 1600 px and kept in your Zotero profile as `zotero-chat/background.jpg`; it is never synced, and Remove deletes it.
-- **Context.** Whether the panel follows what you are reading, whether selected text is attached automatically, and whether a selected area is attached as an image. An image is sent to the agent's provider and costs tokens.
+- **Context.** Whether a paper chat follows its paper's reader position, whether selected text is attached automatically, and whether a selected area is attached as an image. The conversation's subject stays fixed; library chats use explicitly attached context. An image is sent to the agent's provider and costs tokens.
 - **Chat.** Whether Enter sends (otherwise Cmd/Ctrl+Enter does), whether the agent's thinking is shown, whether tool steps start expanded, and whether the panel is open when Zotero starts (off by default, so Zotero starts exactly as before).
 - **Skills and prompts.** Your skills and saved prompts in one list: pin, turn off, edit, delete, add. See below.
 - **Chat folder.** Where new chats run, with Choose, Use default and Open. See below.
@@ -135,7 +150,7 @@ plain Markdown (a name, a one-line description, then the steps), see [skills/](s
 - Pin up to four (a skill or a prompt): a new chat lists them under "Start with" (click one to run it), and they run from
   anywhere in Zotero with Cmd+Ctrl+1 to 4 (Ctrl+Alt+1 to 4 elsewhere).
 - Every agent gets a skill the same way: the panel copies it into the chat folder (`.agents/skills` and `.claude/skills`)
-  and tells the agent in plain words to read that file and follow it, with what you have open attached as usual.
+  and tells the agent in plain words to read that file and follow it, with the conversation’s scoped context and explicit attachments.
 - Settings > **Skills and prompts** lists them all. **Add skill…** takes a skill's `SKILL.md` (its folder comes along) or
   any `.md` file (it becomes a new skill; you give it a name and a line). Before anything is copied you see the full
   text and every file that is copied or left out: scripts, programs, links and hidden files are left out, and scripts
@@ -154,13 +169,13 @@ One small indicator says what the agent is doing: Thinking (in the thinking row,
 
 ## Diagrams
 
-Ask the agent to draw something (a pipeline, a 2x2, a causal graph) and it answers with a figure in the chat. The agent writes plain SVG; the panel draws it in your theme's colours, so it follows light and dark mode and your accent colour. Hover a figure for its toolbar: show the SVG source, copy it as an image, or save it as PNG (on white, 1400 px wide) or SVG. Anything in a drawing that is not a shape or text, such as scripts, links or external images, is removed before it is shown. **Add to a note** saves the figure as a Zotero note on the item you are looking at, the drawing embedded as an image.
+Ask the agent to draw something (a pipeline, a 2x2, a causal graph) and it answers with a figure in the chat. The agent writes plain SVG; the panel draws it in your theme's colours, so it follows light and dark mode and your accent colour. Hover a figure for its toolbar: show the SVG source, copy it as an image, or save it as PNG (on white, 1400 px wide) or SVG. Anything in a drawing that is not a shape or text, such as scripts, links or external images, is removed before it is shown. **Add to a note** uses the same conversation-based destination as **Save as note**, with the drawing embedded as an image.
 
 Agents often answer with a ```` ```mermaid ```` block instead. The panel draws the common kinds itself, flowcharts (`graph` / `flowchart`, any direction, with subgraphs and `style`/`classDef` colours mapped to your theme) and sequence diagrams (participants, messages, notes, `loop`/`alt`/`opt`/`par` blocks, `autonumber`), with the same card, toolbar, theme and note export; Source shows the Mermaid text. Other Mermaid types (class, state, Gantt, pie, ...) and anything it cannot read stay a code block you can copy. A Mermaid diagram appears once its block is complete; while it streams, the card says it is drawing.
 
 ## Notes, math and formatting
 
-Under each answer, **Save as note** turns it into a Zotero note on the paper you are reading (or the selected item; with nothing selected, a standalone note in the current collection). The note keeps headings, lists, tables, code, links (citation links still open the page), math (Zotero's note editor typesets it) and drawings as images; **Open** selects it. On the last answer, the bulb asks the agent to explain again, intuition first.
+Under each answer, **Save as note** turns it into a Zotero note on the paper the conversation belongs to, or a standalone note for library chat. The note keeps headings, lists, tables, code, links (citation links still open the page), math (Zotero's note editor typesets it) and drawings as images; **Open** selects it. On the last answer, the bulb asks the agent to explain again, intuition first.
 
 Answers and notes share a little formatting beyond Markdown: underline, strikethrough, sub- and superscript, and Zotero's text and highlight colours. The agent knows it, and `zotero-cli notes create/update` take the same text, so it can also write formatted notes directly.
 

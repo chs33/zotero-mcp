@@ -1,6 +1,7 @@
 // Fetch-only client: runs unchanged in Gecko and Node integration tests.
-import type { AgentSession, BackendStatus, ChatEvent, SavedSession } from "../types.ts";
+import type { AgentSession, BackendStatus, Catalog, ChatEvent, SavedSession } from "../types.ts";
 import { canonical } from "./protocol.ts";
+import { scopeOf } from "../scope.ts";
 import type { Command, Conversation, Envelope, Permission, Submission } from "./protocol.ts";
 export interface HistoryPage { events: Envelope[]; cursor: number; conversation: Conversation; permissions: Permission[] }
 export class ApiError extends Error {
@@ -47,6 +48,7 @@ export class RemoteClient {
     const rows = await this.request<{ backend: BackendStatus["id"]; label: string }[]>("/backends");
     return rows.map(r => ({ id: r.backend, label: r.label, available: true }));
   }
+  catalog(backendId: string): Promise<Catalog> { return this.request(`/backends/${encodeURIComponent(backendId)}/catalog`); }
   history(id: string, cursor = 0): Promise<HistoryPage> { return this.request(`/conversations/${encodeURIComponent(id)}/history?after=${cursor}`); }
   async readAll(id: string): Promise<HistoryPage> {
     const events: Envelope[] = [];
@@ -67,7 +69,7 @@ export class RemoteClient {
   }
 }
 export function savedConversation(c: Conversation): SavedSession {
-  return { id: c.id, agentSessionId: c.id, backend: c.backend, title: c.title, titleLocked: c.titleLocked, updatedAt: c.updatedAt, cwd: "" };
+  return { id: c.id, scope: scopeOf(c.scope), agentSessionId: c.id, backend: c.backend, title: c.title, titleLocked: c.titleLocked, updatedAt: c.updatedAt, cwd: "" };
 }
 
 /** close() only detaches polling; cancel() is an explicit server operation. */
@@ -97,7 +99,7 @@ export class RemoteSession implements AgentSession {
   async setModel(id: string) { await this.setting("model", id); }
   async setMode(id: string) { await this.setting("mode", id); }
   async setEffort(id: string) { await this.setting("effort", id); }
-  private async setting(key: string, value: string) { await this.client.wait(await this.client.command("settings", { [key]: value }, this.sessionId)); await this.refresh(); }
+  private async setting(key: string, value: string) { await this.client.wait(await this.client.command("settings", { [key]: value }, this.sessionId)); await this.refresh(); await this.refresh(); }
   on(cb: (ev: ChatEvent) => void) { this.listeners.add(cb); void this.refresh(); return () => { this.listeners.delete(cb); }; }
   private emit(ev: ChatEvent) { for (const cb of this.listeners) cb(ev); }
   refresh(): Promise<void> {

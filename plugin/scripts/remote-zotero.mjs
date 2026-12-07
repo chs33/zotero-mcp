@@ -7,10 +7,12 @@ import { randomBytes } from "node:crypto";
 import { ConversationService } from "../service/service.ts";
 import { createHttpServer } from "../service/http.ts";
 import { createRuntime } from "../src/agent/runtime.ts";
-import { cleanupTemp, fakeBridgeDir, hermeticSpawner } from "../test/agent/helpers.ts";
+import { cleanupTemp, fakeBridgeDir, fakeBin, hermeticSpawner } from "../test/agent/helpers.ts";
 const directory = mkdtempSync(join(tmpdir(), "zotero-remote-gecko-"));
 const token = randomBytes(32).toString("hex");
-const service = new ConversationService({ directory, userLibraryId: "42", brief: "test", runtime: createRuntime({ spawner: hermeticSpawner({ MOCK_VARIANT: "codex" }), bridgeDir: fakeBridgeDir(), nodePath: process.execPath }), backends: [{ id: "codex", backend: "codex", label: "Codex", resumeQualified: true }] });
+const cursorBin = fakeBin({ agent: `export MOCK_VARIANT=cursor
+exec '${process.execPath}' '${join(process.cwd(), "test/mock-agent.mjs")}' "$@"` });
+const service = new ConversationService({ directory, userLibraryId: "42", brief: "test", runtime: createRuntime({ spawner: hermeticSpawner({ MOCK_VARIANT: "codex" }, [cursorBin]), bridgeDir: fakeBridgeDir(), nodePath: process.execPath }), backends: [{ id: "codex", backend: "codex", label: "Codex", resumeQualified: true }, { id: "cursor", backend: "cursor", label: "Cursor", resumeQualified: true }] });
 const server = createHttpServer(service, token, ["chrome://zotero"]);
 await new Promise(r => server.listen(0, "127.0.0.1", r));
 try {

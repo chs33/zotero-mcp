@@ -208,6 +208,7 @@ export function settingsView(host: SettingsHost, o: SettingsDeps): { el: HTMLEle
     const url = h("input", { type: "url", value: c.url, "aria-label": "Ubuntu service URL" }) as HTMLInputElement;
     const token = h("input", { type: "password", placeholder: "New service token (leave blank to keep)", autocomplete: "off", "aria-label": "Service token" }) as HTMLInputElement;
     const mode = select("Connection", [{ id: "local", label: "Local" }, { id: "remote", label: "Ubuntu service (experimental)" }], c.mode, value => void save({ connection: { ...c, mode: value as "local" | "remote" } }));
+    const backend = select("Remote agent", (o.statuses() ?? []).filter(b => b.available).map(b => ({ id: b.id, label: b.label })), c.backendId, value => void save({ connection: { ...c, backendId: value } }));
     const button = h("button.btn.btn--sm", { type: "button", onclick: async () => {
       try {
         const u = new URL(url.value);
@@ -218,7 +219,7 @@ export function settingsView(host: SettingsHost, o: SettingsDeps): { el: HTMLEle
       } catch (e) { flash(errMessage(e)); }
     } }, "Save connection");
     return section("Connection", "Restart Zotero after changing connection mode or URL. Local histories remain on this device.",
-      row("Run conversations", mode), row("Ubuntu service", url), row("Application token", token), button,
+      row("Run conversations", mode), row("Ubuntu service", url), row("Application token", token), ...(c.mode === "remote" ? [row("Agent for new conversations", backend)] : []), button,
       hint("Use an SSH tunnel or a private Tailscale address. Remote chats use Ubuntu credentials and settings. Translate, custom skill management, deletion and arbitrary workspace downloads are deferred."));
   }
 

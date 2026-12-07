@@ -2,6 +2,21 @@
 import type { Catalog } from "../i18n.ts";
 
 const ja: Catalog = {
+  // conversation scope
+  "scope.paperTitle": "この論文について質問",
+  "scope.paperHint": "このチャットはこの論文に紐づきます。テキストや図を選択して質問したり、@ で資料を追加したり、/ でスキルやプロンプトを選べます。",
+  "scope.libraryHint": "ライブラリ内の資料を検索・比較します。@ で論文を添付し、/ でスキルやプロンプトを選べます。",
+  "scope.paper": "論文チャット",
+  "scope.library": "ライブラリチャット",
+  "scope.choose": "チャットの対象",
+  "scope.pickPaper": "論文を開くか、アイテムを1件選択して論文チャットを開始します",
+  "scope.openPaper": "{name} のチャットを開く",
+  "scope.wait": "回答を待つか、停止してからチャットを切り替えてください",
+  "scope.failed": "チャットを切り替えられませんでした: {error}",
+  "scope.unavailable": "この会話の論文またはライブラリはこのコンピューターでは利用できません",
+  "scope.filter": "会話を絞り込む",
+  "scope.all": "すべてのチャット",
+  "scope.thisPaper": "この論文",
   // problem
   "problem.zoteroApi.title": "ローカル API が応答しません。Zotero を再起動してください",
   "problem.zoteroApi.help": "長時間起動している Zotero は、ローカル API が応答しなくなることがあります。Zotero を再起動（いったん終了してから開き直す）してから、「再確認」を押してください。それでも解決しない場合は、Zotero の「設定」>「詳細」で「このコンピュータ上の他のアプリケーションが Zotero と通信できるようにする」をオンにしてください。",
@@ -471,6 +486,7 @@ const ja: Catalog = {
   "pick.showAll": "すべて表示",
   "pick.noMatch": "一致するモデルはありません",
   "pick.recommendedName": "{name}（推奨）",
+  "pick.fixedEffort": "このエージェントは、選択したモデルでこの推論レベルのみを提供しています。",
   "pick.recommended": "推奨",
   "pick.recommendedValue": "{name}、推奨",
   "pick.other": "その他",
@@ -671,6 +687,9 @@ const ja: Catalog = {
   "ann.ink": "インク",
   // agent
   "agent.install.claude": "Claude Code（https://claude.com/claude-code）をインストールし、`claude` を一度実行してサインインしてください。",
+  "welcome.cursor.sub": "Ubuntu 上の Cursor",
+  "welcome.cursor.signIn": "Ubuntu で agent login を実行してください。",
+  "agent.install.cursor": "cursor.com/install から Cursor CLI をインストールし、`agent login` を実行してください。",
   "agent.install.codex": "Codex をインストール（npm i -g @openai/codex）してから、`codex login` を実行してください。",
   "agent.install.pi": "pi をインストール（npm i -g @earendil-works/pi-coding-agent）して、プロバイダを設定してください。",
   "agent.install.opencode": "OpenCode をインストール（npm i -g opencode-ai）してください。`opencode auth login` でプロバイダを追加するか、無料モデルを使用できます。",

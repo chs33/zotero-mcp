@@ -1,4 +1,4 @@
-import type { BackendId, Catalog, ChatEvent } from "../types.ts";
+import type { BackendId, Catalog, ChatEvent, ChatScope } from "../types.ts";
 
 export const VERSION = 1;
 export type LibraryRef = { kind: "user" | "group"; id: string };
@@ -21,6 +21,8 @@ export interface Submission {
 }
 export interface Conversation {
   id: string;
+  /** Absent on older records: library chat. Immutable after creation. */
+  scope?: ChatScope;
   backendId: string;
   backend: BackendId;
   title: string;
@@ -76,6 +78,28 @@ export function id(value: unknown): string {
   const s = string(value, 128);
   if (!/^[a-zA-Z0-9_-]+$/.test(s)) throw new ServiceError(400, "Invalid ID");
   return s;
+}
+/** Remote scopes never contain machine-local Zotero IDs or file paths. */
+export function conversationScope(value: unknown): ChatScope {
+  if (value === undefined) return { kind: "library" };
+  const o = object(value);
+  if (o.kind !== "paper" && o.kind !== "library") throw new ServiceError(400, "Invalid chat scope");
+  fields(o, o.kind === "paper" ? ["kind", "library", "itemKey", "attachmentKey", "label"] : ["kind", "library", "label"]);
+  let library: LibraryRef | undefined;
+  if (o.library !== undefined) {
+    const l = object(o.library);
+    fields(l, ["kind", "id"]);
+    if ((l.kind !== "user" && l.kind !== "group") || !/^\d+$/.test(string(l.id, 32))) throw new ServiceError(400, "Use a stable Zotero user/group ID for chat scope");
+    library = { kind: l.kind, id: l.id as string };
+  }
+  const label = o.label === undefined ? undefined : string(o.label, 2000);
+  if (o.kind === "library") return { kind: "library", ...(library ? { library } : {}), ...(label ? { label } : {}) };
+  if (!library || !label) throw new ServiceError(400, "Paper scope needs a library and label");
+  const itemKey = string(o.itemKey, 8);
+  if (!/^[A-Z0-9]{8}$/.test(itemKey)) throw new ServiceError(400, "Invalid paper key");
+  const attachmentKey = o.attachmentKey === undefined ? undefined : string(o.attachmentKey, 8);
+  if (attachmentKey !== undefined && !/^[A-Z0-9]{8}$/.test(attachmentKey)) throw new ServiceError(400, "Invalid attachment key");
+  return { kind: "paper", library, itemKey, label, ...(attachmentKey ? { attachmentKey } : {}) };
 }
 export function submission(value: unknown): Submission {
   const o = object(value);

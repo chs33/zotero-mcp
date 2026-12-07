@@ -290,6 +290,12 @@ export class Pickers {
   private effort(c: Choices): HTMLElement {
     const levels = c.efforts;
     const n = levels.length;
+    if (n === 1) {
+      return h("div.mdd__eff.mdd__eff--fixed", { role: "group", "aria-label": t("settings.effort") },
+        h("span.mdd__el", null, t("settings.effort")),
+        h("span.eff__cur", null, levels[0]!.name),
+        h("div.eff__desc", null, t("pick.fixedEffort")));
+    }
     const idx = (id: string | undefined) => levels.findIndex((l) => l.id === id);
     let at = Math.max(0, idx(c.effort) >= 0 ? idx(c.effort) : idx(c.defaultEffort));
     let applied = at;

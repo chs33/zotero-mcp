@@ -1,6 +1,7 @@
 // The conversation: the transcript state, the agent session behind it, and saving. No DOM here; the panel
 // renders `tr` whenever `onChange` fires.
-import type { AgentSession, BackendId, ChatEvent, ContextChip, PanelHost, PanelSettings, SavedSession } from "../types.ts";
+import type { AgentSession, BackendId, ChatEvent, ChatScope, ContextChip, PanelHost, PanelSettings, SavedSession } from "../types.ts";
+import { scopeOf, scopePrompt } from "../scope.ts";
 import { cleanTitle, clip, errMessage, nextId } from "./dom.ts";
 import { summary } from "./context.ts";
 import { chipHash, planContext } from "./economy.ts";
@@ -29,6 +30,7 @@ export interface ChatDeps {
 }
 
 export class Chat {
+  scope: ChatScope = { kind: "library" };
   tr: TranscriptState = emptyTranscript();
   session: AgentSession | null = null;
   starting: Promise<AgentSession> | null = null;
@@ -55,6 +57,7 @@ export class Chat {
 
   constructor(deps: ChatDeps) {
     this.d = deps;
+    this.scope = deps.host.chatScope?.() ?? this.scope;
     this.persister = new Persister((ev) => this.write(ev));
   }
 
@@ -94,9 +97,9 @@ export class Chat {
     const gen = this.gen;
     const host = this.d.host;
     if (host.remote) {
-      const p = host.remote.start(this.resume?.id).then(({ session, saved }) => {
+      const p = host.remote.start(this.resume?.id, this.scope).then(({ session, saved }) => {
         if (gen !== this.gen) { void session.close(); throw new Error("cancelled"); }
-        this.session = session; this.saved = saved; this.resume = null;
+        this.session = session; this.saved = saved; this.scope = scopeOf(saved.scope); this.resume = null;
         this.unsub = session.on(ev => {
           if (ev.t === "session_title") this.takeAgentTitle(ev.title);
           this.dispatch(ev, false);
@@ -205,7 +208,7 @@ export class Chat {
       // snapshotted onto the chat: changing the setting later never re-rules an existing conversation.
       const titleSource = set.titleSource;
       const paper = titleSource === "question" ? null : host.paperTitle(used);
-      this.saved = { id: nextId("s") + Date.now().toString(36), title: paper ? clip(paper, 80) : clip(text, 60), titleSource, backend: set.backend, cwd: this.resume?.cwd ?? "", agentSessionId: this.resume?.agentSessionId ?? "", updatedAt: Date.now() };
+      this.saved = { id: nextId("s") + Date.now().toString(36), scope: this.scope, title: paper ? clip(paper, 80) : clip(text, 60), titleSource, backend: set.backend, cwd: this.resume?.cwd ?? "", agentSessionId: this.resume?.agentSessionId ?? "", updatedAt: Date.now() };
     }
     this.sending = true;
     const run = (this.run = {});
@@ -236,7 +239,7 @@ export class Chat {
       const said = await this.d.expand(text, this.cwd);
       if (!mine()) return;
       await sess.prompt({
-        text: [ctx.text, said].filter(Boolean).join("\n\n"),
+        text: [scopePrompt(this.scope), ctx.text, said].filter(Boolean).join("\n\n"),
         ...(sess.supportsImages && ctx.images.length ? { images: ctx.images } : {}),
       });
     } catch (e) {
@@ -369,7 +372,7 @@ export class Chat {
     const live = this.session;
     const now = kind === "model" ? live?.currentModel() : kind === "effort" ? live?.currentEffort() : live?.currentMode();
     if (live && apply && apply !== now) await (kind === "model" ? live.setModel(apply) : kind === "effort" ? live.setEffort(apply) : live.setMode(apply));
-    if (this.d.host.remote) { this.d.sessionChanged(); return; }
+    if (this.d.host.remote && live) { this.d.sessionChanged(); return; }
     await this.d.host.setSettings({ [kind]: { ...s[kind], [backend]: id } } as Partial<PanelSettings>);
   }
 
@@ -378,8 +381,9 @@ export class Chat {
    * its agent is stopped behind: nothing here waits for the process to die, and what a send still under way does when it
    * comes back is dropped (`run`).
    */
-  async reset(): Promise<void> {
+  async reset(scope: ChatScope = this.scope): Promise<void> {
     this.leave();
+    this.scope = scope;
     this.tr = emptyTranscript();
     this.saved = null;
     this.resume = null;
@@ -391,7 +395,7 @@ export class Chat {
 
   /** Open a saved chat; the agent is started again (and resumes it) on the next send. */
   async load(s: SavedSession): Promise<void> {
-    await this.reset();
+    await this.reset(scopeOf(s.scope));
     try {
       this.tr = replay(await this.d.host.loadEvents(s.id));
       // A save that ends mid-turn (a crash) must not look like it is still streaming.

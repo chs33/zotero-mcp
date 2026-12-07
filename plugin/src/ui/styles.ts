@@ -11,6 +11,13 @@ import { SKILL_STYLES } from "./styles-skills.ts";
 import { THINK_STYLES } from "./styles-think.ts";
 
 const BASE = `
+.scope { flex: 0 0 auto; padding: 6px 12px 8px; border-bottom: 1px solid var(--rule); }
+.scope__tabs { display: flex; gap: 4px; }
+.zmc .scope__tab { font: inherit; font-size: 12px; color: var(--ink-muted); border: 0; border-radius: 7px; padding: 6px 10px; background: transparent; cursor: pointer; }
+.zmc .scope__tab[aria-pressed="true"] { color: var(--ink); background: var(--paper-sunk); font-weight: 600; }
+.zmc .scope__tab:disabled { opacity: .5; cursor: default; }
+.scope__subject { font-size: 11px; color: var(--ink-muted); margin-top: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hist__scope { width: 100%; margin-top: 8px; }
 :host { display: block; height: 100%; min-width: 0; }
 .zmc, .zmc *, .zmc *::before, .zmc *::after { box-sizing: border-box; }
 .zmc {
@@ -281,6 +288,7 @@ const BASE = `
 /* the effort row: Effort, a stepped track (the stops spread edge to edge), the level; Recommended and the level's line below */
 .zmc .mdd__eff { --stop: 20px; display: grid; grid-template-columns: auto minmax(64px, 1fr) minmax(3.5em, auto); align-items: center; gap: 0 var(--s3); padding: var(--s2) var(--s3) var(--s2) var(--s3); border-top: 1px solid var(--rule); }
 .zmc .mdd__el { font-size: var(--fs-2); font-weight: 500; }
+.zmc .mdd__eff--fixed .eff__cur { grid-column: 2 / -1; }
 .zmc .eff__cur { text-align: right; font-size: var(--fs-2); color: var(--ink-muted); white-space: nowrap; }
 .zmc .eff__track { position: relative; display: flex; justify-content: space-between; align-items: center; height: 28px; border-radius: var(--r1); cursor: pointer; touch-action: none; user-select: none; }
 .zmc .eff__line, .zmc .eff__fill { position: absolute; top: 50%; left: calc(var(--stop) / 2); height: 2px; margin-top: -1px; border-radius: 1px; pointer-events: none; }

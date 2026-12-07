@@ -15,6 +15,8 @@ import { createGeckoSpawner } from "./spawn-gecko.ts";
 import { createSettingsHost } from "./settings-host.ts";
 import { t } from "../i18n.ts";
 import { remoteHost } from "./remote.ts";
+import { currentScope, scopeLibraryID } from "./scope.ts";
+import { paperContext } from "../scope.ts";
 
 export interface HostBundle {
   host: PanelHost;
@@ -87,6 +89,8 @@ export function createHost(opts: { id: string; version: string; win: any; dataDi
   const host: PanelHost = {
     ...sh.host,
     runtime,
+    chatScope: (kind) => currentScope(win, context, kind),
+    contextForScope: (scope) => paperContext(scope, scopeLibraryID(scope.library), host.currentContext()),
     currentContext() {
       const s = settings();
       if (!s.followFocus) return [];

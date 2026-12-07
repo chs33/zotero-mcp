@@ -2,6 +2,21 @@
 // where they show ("settings.agent.*" is the Agent card); `{name}` is filled in; an object holds plural forms by
 // Intl.PluralRules category. A new key goes here first, then into every other catalog (test/i18n.test.ts checks).
 const en = {
+  // conversation scope
+  "scope.paperTitle": "Ask about this paper",
+  "scope.paperHint": "This chat stays with this paper. Select text or a figure to ask about it, type @ to add a source, or / for your skills and prompts.",
+  "scope.libraryHint": "Search and compare sources across your library. Type @ to attach papers, or / for your skills and prompts.",
+  "scope.paper": "Paper chat",
+  "scope.library": "Library chat",
+  "scope.choose": "Chat scope",
+  "scope.pickPaper": "Open a paper or select one item to start a paper chat",
+  "scope.openPaper": "Open chat for {name}",
+  "scope.wait": "Wait for the answer or press Stop before switching chats",
+  "scope.failed": "Could not switch chats: {error}",
+  "scope.unavailable": "The conversation’s paper or library is unavailable on this computer",
+  "scope.filter": "Filter conversations",
+  "scope.all": "All chats",
+  "scope.thisPaper": "This paper",
   // problem
   "problem.zoteroApi.title": "Restart Zotero: its local API isn't answering",
   "problem.zoteroApi.help": "A long-running Zotero can stop serving its local API. Restart Zotero (quit it and open it again), then press Recheck. If it still fails, turn on “Allow other applications on this computer to communicate with Zotero” in Zotero's Settings > Advanced.",
@@ -471,6 +486,7 @@ const en = {
   "pick.showAll": "Show all",
   "pick.noMatch": "No model matches",
   "pick.recommendedName": "{name} (recommended)",
+  "pick.fixedEffort": "This agent offers only this effort level for the selected model.",
   "pick.recommended": "Recommended",
   "pick.recommendedValue": "{name}, recommended",
   "pick.other": "Other",
@@ -671,6 +687,9 @@ const en = {
   "ann.ink": "Ink",
   // agent
   "agent.install.claude": "Install Claude Code (https://claude.com/claude-code), then run `claude` once to sign in.",
+  "welcome.cursor.sub": "Cursor on Ubuntu",
+  "welcome.cursor.signIn": "Run agent login on Ubuntu.",
+  "agent.install.cursor": "Install Cursor CLI from cursor.com/install, then run `agent login`.",
   "agent.install.codex": "Install Codex (npm i -g @openai/codex), then run `codex login`.",
   "agent.install.pi": "Install pi (npm i -g @earendil-works/pi-coding-agent) and configure a provider.",
   "agent.install.opencode": "Install OpenCode (npm i -g opencode-ai). Add a provider with `opencode auth login`, or use its free models.",

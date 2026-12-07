@@ -203,6 +203,7 @@ export function createRuntime(opts: RuntimeOpts): AgentRuntime {
           cwd: start.cwd, env: withPath, recordAgentFrame: start.recordAgentFrame, ...(opts.initTimeoutMs !== undefined ? { initTimeoutMs: opts.initTimeoutMs } : {}) });
         return AcpAgentSession.open(client, backendOf("custom"), start);
       }
+      if (start.backend === "cursor" && start.locked) throw new Error("Cursor Translate is not supported");
       const spec = BACKENDS[start.backend];
       const login = await spawner.baseEnv();
       const keyed = start.auth === "subscription" ? stripApiKeys(login, spec.apiKeyVars) : login;

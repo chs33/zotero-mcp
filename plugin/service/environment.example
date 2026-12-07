@@ -9,3 +9,8 @@ ZOTERO_AGENT_PORT=8765
 ZOTERO_AGENT_CODEX_RESUME_QUALIFIED=0
 # Privileged Zotero fetch on Ubuntu emits no Origin. If a Mac sends one, allow its exact measured origin.
 ZOTERO_AGENT_ORIGINS=chrome://zotero
+
+# Optional Cursor native ACP backend (agent login must run as the service user).
+ZOTERO_AGENT_CURSOR_ENABLED=0
+# Qualify with ZOTERO_AGENT_LIVE=1 ZOTERO_AGENT_QUALIFY_BACKEND=cursor npm run qualify:remote first.
+ZOTERO_AGENT_CURSOR_RESUME_QUALIFIED=0

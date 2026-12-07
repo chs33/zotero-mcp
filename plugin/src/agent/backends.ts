@@ -98,7 +98,7 @@ const CUSTOM: BackendSpec = {
 /** The backends run through an npm bridge; OpenCode is its own ACP agent. */
 export type BridgedBackendId = Exclude<BuiltinBackendId, "opencode">;
 
-export const BACKENDS: Record<BridgedBackendId, BridgeSpec> & Record<"opencode", NativeSpec> = {
+export const BACKENDS: Record<BridgedBackendId, BridgeSpec> & Record<"opencode" | "cursor", NativeSpec> = {
   "claude-code": {
     id: "claude-code",
     label: "Claude Code",
@@ -143,6 +143,15 @@ export const BACKENDS: Record<BridgedBackendId, BridgeSpec> & Record<"opencode",
     claudeMeta: false,
     compacts: false,
     resume: (id) => `pi --session ${id}`,
+  },
+  // Cursor CLI 2026.12.04-3564be9: native ACP, loadSession, images, models/configOptions,
+  // agent/plan/ask modes, and session/request_permission verified on 2026-12-05.
+  // Negotiate parameterizedModelPicker for separate model/effort config; retain legacy variant IDs as fallback.
+  cursor: {
+    id: "cursor", label: "Cursor", cli: { name: "agent", hint: "agent.install.cursor" },
+    acpArgs: ["acp"], modelVia: "set_model", effortVia: "config_option",
+    apiKeyVars: ["CURSOR_API_KEY"], permissionModes: true, briefVia: "first-prompt",
+    claudeMeta: false, compacts: false, resume: id => `agent --resume ${id}`,
   },
   opencode: {
     id: "opencode",
@@ -222,7 +231,7 @@ export async function probeLogin(spawner: Spawner, env: Record<string, string>, 
 export async function findCli(spawner: Spawner, env: Record<string, string>, spec: BackendSpec): Promise<string | null> {
   if (!spec.cli) return null;
   const home = env["HOME"];
-  return findBinary(spawner, env, spec.cli.name, spec.id === "claude-code" && home ? [`${home}/.local/bin`] : []);
+  return findBinary(spawner, env, spec.cli.name, (spec.id === "claude-code" || spec.id === "cursor") && home ? [`${home}/.local/bin`] : []);
 }
 
 /** The ACP bridge spawns the override directly, so it cannot use a Windows batch file. */
@@ -244,7 +253,7 @@ export async function findClaudeExecutable(spawner: Spawner, env: Record<string,
 
 /** `cd "<folder>" && <resume command>`: what to paste in a terminal to continue a chat started in the panel. */
 export function resumeCommand(backend: BackendId, cwd: string, sessionId: string): string | null {
-  if (backend === "custom") return null;
+  if (backend === "custom" || backend === "cursor") return null;
   const quoted = `'${cwd.replace(/'/g, `'\\''`)}'`;
   return `cd ${quoted} && ${BACKENDS[backend].resume(sessionId)}`;
 }

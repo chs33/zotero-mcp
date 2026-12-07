@@ -1,4 +1,4 @@
-import type { BackendId, PanelSettings, PromptEntry } from "../types.ts";
+import type { BackendValues, PanelSettings, PromptEntry } from "../types.ts";
 import { DEFAULT_APPEARANCE, readAppearance } from "../ui/appearance.ts";
 import { LANGUAGES, languageForLocale } from "../ui/settings-model.ts";
 import { UI_LANGUAGES, resolveLanguage, t } from "../i18n.ts";
@@ -11,7 +11,7 @@ export const defaultPrompts = (lang = "en"): PromptEntry[] => [
   { id: "compare", slot: 4, title: t("prompt.compare.title", undefined, lang), text: t("prompt.compare.text", undefined, lang) },
 ];
 
-const each = <T>(v: T): Record<BackendId, T> => ({ "claude-code": v, codex: v, pi: v, opencode: v, custom: v });
+const each = <T>(v: T): BackendValues<T> => ({ "claude-code": v, codex: v, pi: v, opencode: v, custom: v });
 
 export const DEFAULT_SETTINGS: PanelSettings = {
   backend: "claude-code",

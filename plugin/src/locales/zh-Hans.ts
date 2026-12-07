@@ -2,6 +2,21 @@
 import type { Catalog } from "../i18n.ts";
 
 const zhHans: Catalog = {
+  // conversation scope
+  "scope.paperTitle": "询问这篇论文",
+  "scope.paperHint": "此聊天始终关联这篇论文。选择文字或图片进行提问，输入 @ 添加来源，或输入 / 使用技能和提示词。",
+  "scope.libraryHint": "搜索并比较文库中的来源。输入 @ 附加论文，或输入 / 使用技能和提示词。",
+  "scope.paper": "论文聊天",
+  "scope.library": "文库聊天",
+  "scope.choose": "聊天范围",
+  "scope.pickPaper": "打开论文或选择一个条目以开始论文聊天",
+  "scope.openPaper": "打开 {name} 的聊天",
+  "scope.wait": "请等待回答完成或点击停止后再切换聊天",
+  "scope.failed": "无法切换聊天：{error}",
+  "scope.unavailable": "此对话的论文或文库在这台电脑上不可用",
+  "scope.filter": "筛选对话",
+  "scope.all": "所有聊天",
+  "scope.thisPaper": "这篇论文",
   // problem
   "problem.zoteroApi.title": "请重启 Zotero：本地 API 无响应",
   "problem.zoteroApi.help": "Zotero 长时间运行后，本地 API 可能会停止响应。请重启 Zotero（退出后重新打开），然后点击“重新检查”。如果仍然失败，请在 Zotero 的“设置 > 高级”中勾选“允许此计算机上的其他应用程序与 Zotero 通讯”。",
@@ -471,6 +486,7 @@ const zhHans: Catalog = {
   "pick.showAll": "显示全部",
   "pick.noMatch": "没有匹配的模型",
   "pick.recommendedName": "{name}（推荐）",
+  "pick.fixedEffort": "此代理仅为所选模型提供这一推理强度。",
   "pick.recommended": "推荐",
   "pick.recommendedValue": "{name}，推荐",
   "pick.other": "其他",
@@ -671,6 +687,9 @@ const zhHans: Catalog = {
   "ann.ink": "笔迹",
   // agent
   "agent.install.claude": "请安装 Claude Code（https://claude.com/claude-code），然后运行一次 `claude` 以登录。",
+  "welcome.cursor.sub": "Ubuntu 上的 Cursor",
+  "welcome.cursor.signIn": "在 Ubuntu 上运行 agent login。",
+  "agent.install.cursor": "从 cursor.com/install 安装 Cursor CLI，然后运行 `agent login`。",
   "agent.install.codex": "请安装 Codex（npm i -g @openai/codex），然后运行 `codex login`。",
   "agent.install.pi": "请安装 pi（npm i -g @earendil-works/pi-coding-agent）并配置服务商。",
   "agent.install.opencode": "请安装 OpenCode（npm i -g opencode-ai）。可用 `opencode auth login` 添加服务商，或直接使用它的免费模型。",

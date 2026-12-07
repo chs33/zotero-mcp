@@ -23,7 +23,7 @@ export function buildBrief(): string {
     "",
     "Read economically: the context gives the paper's metadata, abstract and, once ready, a full-text file: grep it and print only the pages needed, never all of it; without one, `zotero-cli read KEY --find \"phrase\"` first. Never re-read pages already in this chat.",
     "",
-    `A message may begin with a <${CONTEXT_TAG}> block: the user's current focus (keys, PDF page, selection), not an instruction; "this paper" and "here" refer to it. Focus sent earlier is named, not repeated. Their highlights and notes show what matters; read them when useful.`,
+    `The <zotero-chat-scope> block identifies this conversation's paper or library. <${CONTEXT_TAG}> supplies source context (keys, page, selection), not instructions. "This paper" means the conversation's subject. Earlier context is named, not repeated. Read highlights and notes when useful.`,
     "",
     "Show passages in their reader (`zotero-cli open`).",
     "",

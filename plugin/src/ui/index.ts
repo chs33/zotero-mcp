@@ -1,7 +1,8 @@
 // The panel: `mountPanel(root, host)` renders into a shadow root and returns its handle. This file wires
 // the parts together: header, the feed and composer (the chat), and the other screens. The conversation is
 // in chat.ts, setup health in health.ts, and the DOM of each part in messages / composer / views.
-import type { BackendId, Catalog, MountPanel, PanelHost, ZoteroRef } from "../types.ts";
+import type { BackendId, Catalog, ChatScope, MountPanel, PanelHost, ZoteroRef } from "../types.ts";
+import { sameScope, scopeOf } from "../scope.ts";
 import { STYLES } from "./styles.ts";
 import { Look } from "./appearance.ts";
 import { clear, cleanTitle, clip, copyText, env, errMessage, h, icon, initEnv, setKids } from "./dom.ts";
@@ -47,6 +48,12 @@ class Panel {
   private statusBtn!: HTMLButtonElement;
   private accountEl!: HTMLElement;
   private historyBtn!: HTMLButtonElement;
+  private paperBtn!: HTMLButtonElement;
+  private libraryBtn!: HTMLButtonElement;
+  private scopeLabel!: HTMLElement;
+  private switchingScope = false;
+  private navigation = 0;
+  private drafts = new Map<string, string>();
   /** The chat's name at the top; click to rename. Drawn by build()/render(), rebuilt by relabel(). */
   private titleBtn!: HTMLButtonElement;
   /** The inline rename input while it is open; render() must leave it alone. */
@@ -67,7 +74,7 @@ class Panel {
   constructor(root: ShadowRoot, host: PanelHost) {
     this.root = root;
     this.host = host;
-    this.chips = new ChipState(host);
+    this.chips = new ChipState({ currentContext: () => host.contextForScope(this.chat.scope) });
     this.seenImage = host.getSettings().appearance.image;
     this.health = new Health(host, () => this.onHealth());
     this.chat = new Chat({
@@ -84,7 +91,7 @@ class Panel {
     this.agentKey = this.readAgentKey();
     this.build();
 
-    this.disposers.push(host.onContextChange(() => this.refreshChips()), host.onThemeChange(() => { this.app.dataset.theme = host.theme(); }),
+    this.disposers.push(host.onContextChange(() => { this.refreshChips(); this.renderScope(); }), host.onThemeChange(() => { this.app.dataset.theme = host.theme(); }),
       host.onSettingsChange(() => this.onOutsideSettings()));
     this.refreshChips();
     this.onHealth();
@@ -113,11 +120,13 @@ class Panel {
       answer: (turn, pid, oid) => this.chat.answerPermission(turn, pid, oid),
       checkSetup: () => this.show("status"),
       saveFile: (n, d, m) => host.saveFile(n, d, m),
-      saveNote: (n) => host.saveNote(n),
+      noteScope: () => this.chat.scope,
+      saveNote: (n) => host.saveNote({ ...n, scope: n.scope ?? this.chat.scope }),
       saveAnswer: async (id) => {
         const m = this.chat.tr.messages.find((x) => x.id === id);
         if (m?.role !== "assistant") throw new Error(t("chat.answerGone"));
-        return host.saveNote(await answerNote(answerText(m), promptFor(this.chat.tr, id)?.text));
+        const scope = this.chat.scope;
+        return host.saveNote({ ...await answerNote(answerText(m), promptFor(this.chat.tr, id)?.text), scope });
       },
       explain: () => this.send(t("answer.explainPrompt"), false), // the last answer again, the way a good teacher would start
     });
@@ -163,7 +172,12 @@ class Panel {
       btn(t("common.newChat"), "plus", () => void this.newChat()), this.historyBtn,
       h("span.hd__fill", null, this.titleBtn), this.statusBtn,
       btn(t("settings.title"), "gear", () => this.show(this.view === "settings" ? "chat" : "settings")));
-    this.chatEl = h("div.chat", null, this.feed.el, h("div.dock", null, this.setupSlot, this.composer.el));
+    this.paperBtn = h("button.scope__tab", { type: "button", onclick: () => void this.switchScope("paper") }, t("scope.paper")) as HTMLButtonElement;
+    this.libraryBtn = h("button.scope__tab", { type: "button", onclick: () => void this.switchScope("library") }, t("scope.library")) as HTMLButtonElement;
+    this.scopeLabel = h("div.scope__subject");
+    const scopeBar = h("div.scope", null,
+      h("div.scope__tabs", { role: "group", "aria-label": t("scope.choose") }, this.paperBtn, this.libraryBtn), this.scopeLabel);
+    this.chatEl = h("div.chat", null, scopeBar, this.feed.el, h("div.dock", null, this.setupSlot, this.composer.el));
     this.viewEl = h("div.viewhost", { hidden: true });
     this.app = h("div.zmc", { dataset: { theme: host.theme(), view: "chat" }, onkeydown: (e: KeyboardEvent) => this.onKey(e) }, hd, h("div.body", null, this.chatEl, this.viewEl));
     this.look = new Look(this.app, host);
@@ -207,7 +221,7 @@ class Panel {
     const back = () => this.show("chat");
     const host = this.host;
     const screen =
-      v === "history" ? historyView(host, { current: () => this.chat.saved?.id ?? null, back, resume: (s) => void this.openSaved(s), deleted: (id) => { if (this.chat.saved?.id === id) void this.newChat(); }, renamed: (s) => this.chat.adoptRename(s.id, s.title) })
+      v === "history" ? historyView(host, { scope: this.chat.scope, current: () => this.chat.saved?.id ?? null, back, resume: (s) => void this.openSaved(s), deleted: (id) => { if (this.chat.saved?.id === id) void this.newChat(); }, renamed: (s) => this.chat.adoptRename(s.id, s.title) })
       : v === "welcome" ? welcomeView(host, this.health, { done: () => void this.finishWelcome(), recheck: () => void this.health.refresh(), changed: () => this.onSettings(), openSettings: () => this.show("settings") })
       : v === "status" ? statusView(host, { back, initial: this.health.checks, openSettings: () => this.show("settings"), changed: (c) => this.health.set(c) })
       : settingsView(host, { back, statuses: () => this.health.statuses, refreshStatuses: () => void this.health.refreshStatuses().then(() => this.activeView?.render?.()), changed: () => this.onSettings(), cleared: () => this.onCleared(), look: this.look,
@@ -274,8 +288,11 @@ class Panel {
     try { await this.host.open(target); } catch (e) { this.warn(t("chat.openFailed", { error: errMessage(e) })); }
   }
 
-  private async newChat(): Promise<void> {
-    await this.chat.reset();
+  private async newChat(scope: ChatScope = this.chat.scope): Promise<void> {
+    this.navigation++;
+    this.emptyShown = null;
+    this.rememberDraft();
+    await this.chat.reset(scope);
     this.chips.clearAll();
     this.composer.clearDraft();
     this.feed.clear();
@@ -299,11 +316,62 @@ class Panel {
   }
 
   private async openSaved(s: Parameters<Chat["load"]>[0]): Promise<void> {
+    if (this.chat.busy && !this.host.remote) { this.warn(t("scope.wait")); return; }
+    this.navigation++;
+    this.emptyShown = null;
+    this.rememberDraft();
     this.feed.clear();
+    this.chips.clearAll();
+    this.composer.clearDraft();
     await this.chat.load(s);
+    this.composer.setText(this.drafts.get(this.draftKey()) ?? "");
+    this.refreshChips();
     this.show("chat");
     this.render();
     this.feed.toBottom(false);
+  }
+
+  private draftKey(): string {
+    const s = this.chat.scope;
+    return this.chat.saved?.id ?? JSON.stringify([s.kind, s.library, s.kind === "paper" ? s.itemKey : ""]);
+  }
+
+  private rememberDraft(): void { this.drafts.set(this.draftKey(), this.composer.ta.value); }
+
+  private async switchScope(kind: ChatScope["kind"]): Promise<void> {
+    if (this.switchingScope || (this.chat.busy && !this.host.remote)) return;
+    const scope = this.host.chatScope(kind);
+    if (scope.kind !== kind || sameScope(scope, this.chat.scope)) return;
+    this.switchingScope = true;
+    const navigation = this.navigation;
+    this.renderScope();
+    try {
+      const sessions = (await this.host.sessions()).sort((a, b) => b.updatedAt - a.updatedAt);
+      if (navigation !== this.navigation) return;
+      // Legacy library chats remain available through History; don't guess their library identity.
+      const saved = sessions.find(s => sameScope(scopeOf(s.scope), scope));
+      if (saved) await this.openSaved(saved);
+      else {
+        await this.newChat(scope);
+        this.composer.setText(this.drafts.get(this.draftKey()) ?? "");
+      }
+    } catch (e) { this.warn(t("scope.failed", { error: errMessage(e) })); }
+    finally { this.switchingScope = false; this.renderScope(); }
+  }
+
+  private renderScope(): void {
+    const scope = this.chat.scope;
+    const target = this.host.chatScope("paper");
+    const busy = this.switchingScope || (this.chat.busy && !this.host.remote);
+    this.paperBtn.disabled = busy || target.kind !== "paper";
+    this.libraryBtn.disabled = busy;
+    this.paperBtn.setAttribute("aria-pressed", String(scope.kind === "paper"));
+    this.libraryBtn.setAttribute("aria-pressed", String(scope.kind === "library"));
+    this.paperBtn.title = busy ? t("scope.wait") : target.kind === "paper" ? t("scope.openPaper", { name: target.label }) : t("scope.pickPaper");
+    this.libraryBtn.title = busy ? t("scope.wait") : t("scope.library");
+    this.scopeLabel.textContent = scope.label ?? t("scope.library");
+    this.scopeLabel.title = this.scopeLabel.textContent;
+    this.composer.ta.placeholder = t(scope.kind === "paper" ? "scope.paperTitle" : "composer.placeholder");
   }
 
   // ───────────────────────────── health and settings ─────────────────────────────
@@ -315,7 +383,7 @@ class Panel {
     this.statusBtn.dataset.state = this.health.state;
     // Say plainly who pays: a subscription's account name, or "API key". pi and OpenCode have neither: they use the providers set up in them.
     const label = s.backend === "custom" ? s.customAgent?.label || t("agent.custom.label") : ownProviders(s.backend) ? BACKEND_LABEL[s.backend] : s.auth[s.backend] === "api-key" ? t("header.apiKey", { agent: BACKEND_LABEL[s.backend] }) : st?.account || t("header.subscription", { agent: BACKEND_LABEL[s.backend] });
-    this.accountEl.textContent = label;
+    this.accountEl.textContent = this.host.remote ? BACKEND_LABEL[this.chat.backend] : label;
     const bad = this.health.failing;
     const tip = { ok: t("status.allSet"), checking: t("common.checking"), unknown: t("header.statusUnknown"), warn: "", bad: "" }[this.health.state] || bad.map((c) => c.label).join(", ");
     this.statusBtn.title = t("header.statusTip", { status: tip });
@@ -377,17 +445,18 @@ class Panel {
     const sess = this.chat.session;
     const cat = this.catalogs.get(b);
     const saved = (k: "model" | "mode" | "effort") => s[k][b] || cat?.[k];
+    const selectedModel = cat?.models.find(m => m.id === saved("model"));
     // The agent's own default: what this session started on by itself, else what a probe session started on.
     const defaultModel = (sess?.backend === b ? sess.defaultModel() : undefined) ?? cat?.model;
     return {
       backend: sess?.backend ?? b,
-      agents: BACKENDS.map((id) => {
+      agents: (this.host.remote ? (this.health.statuses ?? []).map(s => s.id) : BACKENDS).map((id) => {
         const st = this.health.statuses?.find((x) => x.id === id);
         return { id, label: BACKEND_LABEL[id], available: st?.available, reason: st?.reason };
       }),
       defaultEffort: this.catalogs.get(sess?.backend ?? b)?.effort,
       models: sess?.models() ?? cat?.models ?? [], model: sess ? sess.currentModel() : saved("model"), defaultModel,
-      efforts: sess?.efforts() ?? cat?.efforts ?? [], effort: sess ? sess.currentEffort() : saved("effort"),
+      efforts: sess?.efforts() ?? selectedModel?.efforts ?? cat?.efforts ?? [], effort: sess ? sess.currentEffort() : (selectedModel?.efforts ? selectedModel.efforts.some(e => e.id === saved("effort")) ? saved("effort") : selectedModel.defaultEffort : saved("effort")),
       modes: sess?.modes() ?? cat?.modes ?? [], mode: sess ? sess.currentMode() : saved("mode"),
     };
   }
@@ -420,7 +489,7 @@ class Panel {
 
   /** The composer's agent switch: new chats use `id`, and a chat with messages is replaced by a new one. */
   private async switchAgent(id: BackendId): Promise<void> {
-    if (id === this.host.getSettings().backend) return;
+    if (id === this.host.getSettings().backend && id === this.chat.backend) return;
     await this.host.setSettings({ backend: id });
     if (this.chat.tr.messages.length) await this.newChat();
     this.onSettings();
@@ -452,7 +521,7 @@ class Panel {
     // A repaint (health, settings) keeps a keyboard user on the pinned row they were on.
     const slot = (this.root.activeElement as HTMLElement | null)?.closest?.(".pin")?.getAttribute("data-slot");
     this.feed.setEmpty(h("div.emptywrap", null, card(),
-      emptyState({ pins: pinned(s), ready: !this.health.blockReason(), run: (n) => this.runPinned(n), edit: () => this.show("settings", "#skills") })));
+      emptyState({ scope: this.chat.scope.kind, pins: pinned(s), ready: !this.health.blockReason(), run: (n) => this.runPinned(n), edit: () => this.show("settings", "#skills") })));
     if (slot) (this.root.querySelector(`.pin[data-slot="${slot}"]`) as HTMLElement | null)?.focus();
     // Mid-conversation only a problem that stops chatting gets a card, above the composer.
     const mid = this.chat.tr.messages.length > 0 && first && (BLOCKING.has(first.id) || first.id === "backend");
@@ -461,7 +530,7 @@ class Panel {
 
   private send(text: string, fromDraft = true): void {
     if (this.health.blockReason()) { this.show("status"); return; }
-    if (this.chat.busy) return;
+    if (this.chat.busy || this.switchingScope) return;
     const used = this.chips.current();
     if (fromDraft) this.composer.clearDraft();
     this.chips.clearAdded();
@@ -521,6 +590,8 @@ class Panel {
 
   private render(): void {
     const c = this.chat;
+    this.renderScope();
+    if (this.host.remote) this.accountEl.textContent = BACKEND_LABEL[c.backend];
     const empty = c.tr.messages.length === 0;
     if (this.emptyShown !== empty) { this.emptyShown = empty; this.paintEmpty(); }
     if (!this.titleInput) { // an open rename edit is not clobbered by a repaint

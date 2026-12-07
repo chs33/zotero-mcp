@@ -14,7 +14,7 @@ export const pageUrl = (params = {}) => {
 
 export async function launch(name = "chromium") {
   const pw = await import(PW);
-  return pw[name].launch();
+  return pw[name].launch(process.env.ZMC_BROWSER_EXECUTABLE ? { executablePath: process.env.ZMC_BROWSER_EXECUTABLE } : {});
 }
 
 /** A page at `width` x `height` showing the preview; collects console errors in page.errors. */

@@ -6,6 +6,7 @@ import { noteHtml } from "../ui/note-html.ts";
 import type { ContextTracker } from "./context.ts";
 import { uriFor } from "./open.ts";
 import { t } from "../i18n.ts";
+import { scopeLibraryID } from "./scope.ts";
 
 /** Under the item the user is on (the open reader's parent, or the selected item, or a selected child's parent); else standalone, in the selected collection. */
 function target(win: any, context: ContextTracker): { libraryID: number; parent: any | null; collection: any | null } {
@@ -24,7 +25,7 @@ function target(win: any, context: ContextTracker): { libraryID: number; parent:
 }
 
 export async function saveNote(win: any, context: ContextTracker, req: NoteRequest): Promise<SavedNote> {
-  const to = target(win, context);
+  const to = req.scope ? scopedTarget(req.scope) : target(win, context);
   if (!Zotero.Libraries.get(to.libraryID)?.editable) throw new Error(t("note.readOnly"));
   const note = new Zotero.Item("note");
   note.libraryID = to.libraryID;
@@ -47,4 +48,16 @@ export async function saveNote(win: any, context: ContextTracker, req: NoteReque
     throw e;
   }
   return { noteKey: note.key, ...(to.parent ? { itemKey: to.parent.key } : {}), uri: uriFor({ libraryID: to.libraryID, itemKey: note.key }) };
+}
+
+/** Scope is authoritative: never save under an unrelated reader or silently replace a missing parent. */
+export function scopedTarget(scope: NonNullable<NoteRequest["scope"]>): { libraryID: number; parent: any | null; collection: any | null } {
+  const libraryID = scopeLibraryID(scope.library);
+  if (libraryID === undefined) throw new Error(t("scope.unavailable"));
+  if (scope.kind === "library") return { libraryID, parent: null, collection: null };
+  const item = Zotero.Items.getByLibraryAndKey(libraryID, scope.itemKey);
+  if (!item || item.deleted) throw new Error(t("scope.unavailable"));
+  const parent = item.isRegularItem?.() ? item : item.parentItem;
+  if (!parent || parent.deleted) throw new Error(t("scope.unavailable"));
+  return { libraryID, parent, collection: null };
 }
