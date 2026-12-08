@@ -48,7 +48,8 @@ try {
   await page.waitForFunction(() => window.__zmc.sim.notes.length === 2);
   assert.equal(await page.evaluate(() => window.__zmc.sim.notes[1].scope.kind), "library");
 
-  await paper(page).click(); // current reader B: a different paper conversation
+  await paper(page).click(); // current reader B: its conversation list
+  await page.locator(".hist__paper").getByRole("button", { name: "New chat", exact: true }).click();
   await page.waitForFunction(() => window.__zmc.shadow.querySelector(".scope__subject").textContent.includes("PAPER002"));
   await send(page, "Question about B");
   const sessions = await page.evaluate(() => window.__zmc.host.sessions());
@@ -56,6 +57,7 @@ try {
   assert.equal(new Set(sessions.map(s => s.agentSessionId)).size, 3, "modes must not share native agent context");
   await page.evaluate(() => window.__zmc.sim.setContext("item"));
   await paper(page).click(); // return to A explicitly
+  await page.locator(".hrow__main").first().click();
   await page.waitForFunction(() => window.__zmc.shadow.querySelectorAll(".msg--user").length === 2);
   assert.equal(await page.locator(".cin").inputValue(), "Unsent draft for A");
   await page.getByRole("button", { name: "New chat", exact: true }).click();

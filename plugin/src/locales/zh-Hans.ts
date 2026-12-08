@@ -3,6 +3,8 @@ import type { Catalog } from "../i18n.ts";
 
 const zhHans: Catalog = {
   // conversation scope
+  "scope.paperChats": "论文对话",
+  "scope.noChats": "这篇论文还没有对话",
   "scope.paperTitle": "询问这篇论文",
   "scope.paperHint": "此聊天始终关联这篇论文。选择文字或图片进行提问，输入 @ 添加来源，或输入 / 使用技能和提示词。",
   "scope.libraryHint": "搜索并比较文库中的来源。输入 @ 附加论文，或输入 / 使用技能和提示词。",
@@ -10,7 +12,7 @@ const zhHans: Catalog = {
   "scope.library": "文库聊天",
   "scope.choose": "聊天范围",
   "scope.pickPaper": "打开论文或选择一个条目以开始论文聊天",
-  "scope.openPaper": "打开 {name} 的聊天",
+  "scope.openPaper": "查看 {name} 的对话",
   "scope.wait": "请等待回答完成或点击停止后再切换聊天",
   "scope.failed": "无法切换聊天：{error}",
   "scope.unavailable": "此对话的论文或文库在这台电脑上不可用",
@@ -58,7 +60,6 @@ const zhHans: Catalog = {
   "empty.pinSkillTip": "{label}：{name} 技能",
   "empty.skill": "技能",
   "empty.title": "向文献库提问",
-  "empty.lead": "智能体能看到您在 Zotero 中打开的内容，并通过 zotero-cli 操作。选中文本或图表即可就此提问，输入 @ 添加来源，输入 / 使用技能和提示词。",
   "empty.startWith": "从这里开始",
   "empty.noPins": "在设置中最多可固定四个技能或提示词，固定后会显示在这里；也可以输入 / 浏览全部。",
   // frame

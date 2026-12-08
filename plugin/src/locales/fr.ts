@@ -3,6 +3,8 @@ import type { Catalog } from "../i18n.ts";
 
 const fr: Catalog = {
   // conversation scope
+  "scope.paperChats": "Discussions de cet article",
+  "scope.noChats": "Aucune discussion pour cet article",
   "scope.paperTitle": "Interrogez cet article",
   "scope.paperHint": "Ce chat reste lié à cet article. Sélectionnez du texte ou une figure, tapez @ pour ajouter une source, ou / pour vos compétences et prompts.",
   "scope.libraryHint": "Recherchez et comparez les sources de votre bibliothèque. Tapez @ pour joindre des articles, ou / pour vos compétences et prompts.",
@@ -10,7 +12,7 @@ const fr: Catalog = {
   "scope.library": "Chat de bibliothèque",
   "scope.choose": "Portée du chat",
   "scope.pickPaper": "Ouvrez un article ou sélectionnez un élément pour démarrer un chat d’article",
-  "scope.openPaper": "Ouvrir le chat de {name}",
+  "scope.openPaper": "Voir les discussions de {name}",
   "scope.wait": "Attendez la réponse ou appuyez sur Arrêter avant de changer de chat",
   "scope.failed": "Impossible de changer de chat : {error}",
   "scope.unavailable": "L’article ou la bibliothèque de cette conversation est indisponible sur cet ordinateur",
@@ -58,7 +60,6 @@ const fr: Catalog = {
   "empty.pinSkillTip": "{label} : la compétence {name}",
   "empty.skill": "compétence",
   "empty.title": "Interrogez votre bibliothèque",
-  "empty.lead": "Votre agent voit ce que vous avez ouvert dans Zotero et travaille via zotero-cli. Sélectionnez du texte ou une figure pour poser une question dessus, tapez @ pour ajouter une source, ou / pour vos compétences et prompts.",
   "empty.startWith": "Commencer par",
   "empty.noPins": "Épinglez jusqu'à quatre compétences ou prompts dans les paramètres pour les retrouver ici, ou tapez / pour tout parcourir.",
   // frame

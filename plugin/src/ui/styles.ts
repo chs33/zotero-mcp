@@ -18,6 +18,8 @@ const BASE = `
 .zmc .scope__tab:disabled { opacity: .5; cursor: default; }
 .scope__subject { font-size: 11px; color: var(--ink-muted); margin-top: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hist__scope { width: 100%; margin-top: 8px; }
+.hist__paper { display: grid; gap: var(--s3); margin-bottom: var(--s4); justify-items: start; }
+.hist__paper-title { margin: 0; font-size: var(--fs-4); line-height: 1.4; overflow-wrap: anywhere; }
 :host { display: block; height: 100%; min-width: 0; }
 .zmc, .zmc *, .zmc *::before, .zmc *::after { box-sizing: border-box; }
 .zmc {

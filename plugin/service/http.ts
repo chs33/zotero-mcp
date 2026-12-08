@@ -3,6 +3,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { ConversationService } from "./service.ts";
 import { MAX_ASSET } from "./assets.ts";
 import { ServiceError, id } from "./protocol.ts";
+import { tailscaleAddress } from "./tailscale.ts";
 
 async function body(req: IncomingMessage, limit: number): Promise<Buffer> {
   const length = Number(req.headers["content-length"]);
@@ -17,9 +18,14 @@ async function body(req: IncomingMessage, limit: number): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 /** Polling is intentional: each history page is a durable cursor boundary; no live/replay race. */
-export function createHttpServer(service: ConversationService, tailscaleUsers: string[], origins: string[] = []): Server {
+export function createHttpServer(service: ConversationService, tailscaleUsers: string[], origins: string[] = [], tailscaleIPs: string[] = []): Server {
   if (!tailscaleUsers.length || tailscaleUsers.some(user => !user.trim() || user !== user.trim())) throw new Error("Configure at least one exact Tailscale login in ZOTERO_AGENT_TAILSCALE_USERS");
   const allowedUsers = new Set(tailscaleUsers);
+  const allowedIPs = new Set(tailscaleIPs.map(ip => {
+    const address = tailscaleAddress(ip);
+    if (!address) throw new Error("ZOTERO_AGENT_TAILSCALE_IPS must contain exact Tailscale IP addresses, not subnets or other networks");
+    return address;
+  }));
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -37,9 +43,15 @@ export function createHttpServer(service: ConversationService, tailscaleUsers: s
       // Only the private Unix listener trusts Serve's identity headers. Never trust
       // them on TCP, including loopback: other local users can connect there.
       const login = req.headers["tailscale-user-login"];
+      // Serve overwrites X-Forwarded-For with the actual connection source. Trust
+      // it only on this private listener, and never accept Funnel/public traffic.
+      // Explicit device addresses let tagged hosts use their own service.
+      const forwarded = req.headers["x-forwarded-for"];
+      const source = typeof forwarded === "string" ? tailscaleAddress(forwarded) : undefined;
       const tailscaleAuthorized = typeof server.address() === "string" && !req.socket.remoteAddress
-        && typeof login === "string" && allowedUsers.has(login);
-      if (!tailscaleAuthorized) throw new ServiceError(401, "Connect through Tailscale Serve using an allowed Tailscale account");
+        && req.headers["tailscale-funnel-request"] === undefined
+        && ((typeof login === "string" && allowedUsers.has(login)) || (source !== undefined && allowedIPs.has(source)));
+      if (!tailscaleAuthorized) throw new ServiceError(401, "Connect through Tailscale Serve using an allowed account or device");
       const url = new URL(req.url ?? "/", "http://localhost");
       const parts = url.pathname.split("/").filter(Boolean);
       if (parts[0] !== "v1") throw new ServiceError(404, "Unknown API version or route");

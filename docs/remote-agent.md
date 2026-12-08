@@ -115,11 +115,32 @@ On **each Mac**:
 
 Your Tailscale account signs you in automatically. The connection settings contain no application-token field. Local histories remain on the Mac and appear again when switching back to Local and restarting. No SSH tunnel or Mac terminal process is needed.
 
-Tailscale Serve supplies the authenticated account identity and removes client-supplied identity headers. The agent accepts requests only through its private Unix listener with an exact allowed login. The private socket directory limits access to the service user and root/Tailscale. Browser-origin checks still apply: if a Mac sends an Origin, allow that exact value in comma-separated `ZOTERO_AGENT_ORIGINS`, never `*`. See [Tailscale identity-header documentation](https://tailscale.com/docs/features/tailscale-serve#identity-headers).
+Tailscale Serve supplies the authenticated account identity and removes client-supplied identity headers. The agent accepts requests only through its private Unix listener with an exact allowed login or explicitly allowed Tailscale device address. The private socket directory limits access to the service user and root/Tailscale. Browser-origin checks still apply: if a Mac sends an Origin, allow that exact value in comma-separated `ZOTERO_AGENT_ORIGINS`, never `*`. See [Tailscale identity-header documentation](https://tailscale.com/docs/features/tailscale-serve#identity-headers).
 
-The Mac must be an untagged, user-owned Tailscale device; tagged client devices do not supply user identity headers and cannot authenticate. The Ubuntu server may itself be tagged. Tailnet policy must also permit access to the HTTPS port. Requests from unknown accounts are rejected, including external users with whom the server has been shared.
+User-owned Macs authenticate through their allowed Tailscale login. Tagged devices have no user login header; to use Zotero on a tagged Ubuntu server, explicitly allow that device as described below. Tailnet policy must also permit access to the HTTPS port. Other users and devices remain rejected, including external users with whom the server has been shared.
 
 The `--bg` configuration is saved by `tailscaled` and resumes after reboot. It does **not** need another custom systemd unit; ensure `tailscaled.service` is enabled. See [Tailscale's persistence documentation](https://tailscale.com/docs/reference/tailscale-cli/serve#effects-of-rebooting-and-restarting).
+
+### Zotero on the Ubuntu server or another tagged device
+
+A tagged Tailscale device has a device identity rather than a user login. Therefore a user-only allowlist returns HTTP 401 when Zotero on a tagged server connects to its own HTTPS endpoint.
+
+On the trusted client device, run `tailscale ip` to obtain its IPv4 and IPv6 addresses. Add those exact addresses to the Ubuntu service environment file, then restart the service when conversations are idle:
+
+```ini
+# Example: mini-server itself
+ZOTERO_AGENT_TAILSCALE_IPS=100.98.130.32,fd7a:115c:a1e0::e239:8220
+```
+
+```sh
+systemctl --user restart zotero-agent.service
+```
+
+Zotero on that device uses the **same HTTPS URL and Ubuntu service mode** as the Macs, sharing the same conversations. No plugin update or extra sign-in is required for this server-side allowance. Keep `ZOTERO_AGENT_TAILSCALE_USERS` for the user-owned Macs.
+
+A device allowance grants access to anyone able to make requests from that device; it is not tied to a particular local OS user. List only trusted devices. The service accepts individual addresses in Tailscale's IPv4/IPv6 ranges, rejects subnets and address chains, and rejects Funnel traffic. If a device is removed and re-enrolled, review its addresses and remove any obsolete entries.
+
+This relies on Tailscale Serve replacing `X-Forwarded-For` with the actual connection source. That behavior was checked against the installed Tailscale 1.104.7 [Serve implementation](https://github.com/tailscale/tailscale/blob/v1.104.7/ipn/ipnlocal/serve.go#L1066-L1073) and verified with forged headers through the live HTTPS route. The header is trusted only on the private Unix socket; do not put an arbitrary proxy in its place or expose the socket directory to other users.
 
 ### Current mini-server setup
 
@@ -130,9 +151,10 @@ Configured December 7, 2026:
 - Mac service URL: `https://readitlater.tail2115d2.ts.net:9443`.
 - Persistent route: `sudo tailscale serve --bg --https=9443 unix:/home/gs23/.local/share/zotero-agent/tailscale/agent.sock`.
 - Allowed login: the Tailscale account owning both Macs, set in the private environment file.
+- Allowed device: mini-server itself (`100.98.130.32`, `fd7a:115c:a1e0::e239:8220`), so its Zotero can use the same service.
 - Existing capture-bot routes on 443, the reader on 8443, and the `navigator` Tailscale service remain separate.
 
-The tagged Ubuntu server has no user identity, so requesting the HTTPS health endpoint from that server returns HTTP 401. Check the HTTPS endpoint from an allowed Mac instead. The service's local health and stored conversations can also be checked by its owner through the private socket.
+The HTTPS health endpoint works from both the allowed Macs and mini-server. A tagged device that is absent from `ZOTERO_AGENT_TAILSCALE_IPS` still receives HTTP 401.
 
 ### Upgrading an older remote installation
 
@@ -220,13 +242,13 @@ journalctl --user -u zotero-agent.service -n 80 --no-pager
 tailscale serve status
 ```
 
-From an allowed Mac connected to Tailscale, check health without any credentials in the command:
+From an allowed Mac or explicitly allowed device connected to Tailscale, check health without any credentials in the command:
 
 ```sh
 curl --fail --show-error https://readitlater.tail2115d2.ts.net:9443/v1/health
 ```
 
-Use the HTTPS origin printed by your Serve configuration. A successful response is `{"version":1,"ok":true}`. HTTP 401 means the request has no allowed Tailscale user identity; verify the Mac's signed-in account and that it is not a tagged device. The service has no HTTP port to probe directly.
+Use the HTTPS origin printed by your Serve configuration. A successful response is `{"version":1,"ok":true}`. HTTP 401 means neither the Tailscale login nor the device address is allowed; verify the signed-in account, or configure the exact device addresses for a tagged client. The service has no HTTP port to probe directly.
 
 To remove only this exposure, run `tailscale serve --https=9443 off`. To disable agent startup, run `systemctl --user disable --now zotero-agent.service`. Leave lingering and other Tailscale routes intact when other services use them.
 
@@ -256,7 +278,9 @@ ZMC_ZOTERO_BIN=/path/to/zotero npm run test:remote:zotero
 ZMC_ZOTERO_BIN=/path/to/zotero npm run test:remote:zotero -- --auth-only
 ```
 
-Authentication update verified December 7, 2026 with Node 24.23.0: all 23 remote tests pass, including missing/unknown identities, forged TCP identity headers, rejected retired credentials, private-directory permissions and stale-socket recovery. The focused Gecko check passes Tailscale identity sign-in, rejection of another account, deletion of the obsolete saved credential, and removal of the credential field. The live systemd service was restarted; both conversation transcripts were preserved, the retired TCP port closed, and the old server credential file was removed. Boot enablement, lingering and the saved Serve route remain configured. No machine reboot or physical-Mac connection was exercised.
+Authentication update verified December 7, 2026 with Node 24.23.0: all 25 remote tests pass, including missing/unknown identities, forged TCP identity headers, rejected retired credentials, private-directory permissions, stale-socket recovery and exact tagged-device grants for IPv4/IPv6. Device checks reject proxy chains, duplicate source headers, invalid addresses and Funnel requests. The focused Gecko authentication check passes Tailscale identity sign-in, rejection of another account, deletion of the obsolete saved credential, and removal of the credential field. The retired TCP port is closed and the old server credential file was removed. Boot enablement, lingering and the saved Serve route remain configured; a machine reboot has not been exercised.
+
+The user reports successful access from another Mac. For Zotero on mini-server, the service now explicitly allows the server's own Tailscale addresses. Live HTTPS requests succeed, including checks confirming Serve overwrites caller-supplied source headers. Requests to the private listener with an unknown source or no identity remain rejected, and the existing allowed-user path still succeeds. Conversation transcripts were preserved across the service restart. A read-only check from an isolated Zotero instance on this machine successfully fetched health, both backend entries and the shared conversation list through the same HTTPS URL. This checks Zotero networking; it does not certify the full chat UI flow.
 
 Typechecking and the production XPI build pass. The full plugin suite finished with 408 passing tests and one skip on recheck; an initial process-group cleanup timing failure also passed its isolated rerun.
 

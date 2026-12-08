@@ -23,7 +23,7 @@ import { welcomeView } from "./welcome.ts";
 import { enabledSkills, invocationText, parseInvocation, pinned, skillPath } from "./skills-model.ts";
 import { resolveLanguage, setLanguage, t } from "../i18n.ts";
 
-type View = "chat" | "history" | "settings" | "status" | "welcome";
+type View = "chat" | "history" | "paper" | "settings" | "status" | "welcome";
 
 
 export const mountPanel: MountPanel = (root, host) => {
@@ -48,12 +48,14 @@ class Panel {
   private statusBtn!: HTMLButtonElement;
   private accountEl!: HTMLElement;
   private historyBtn!: HTMLButtonElement;
+  private newChatBtn!: HTMLButtonElement;
   private paperBtn!: HTMLButtonElement;
   private libraryBtn!: HTMLButtonElement;
   private scopeLabel!: HTMLElement;
   private switchingScope = false;
   private navigation = 0;
   private drafts = new Map<string, string>();
+  private paperListScope: ChatScope | undefined;
   /** The chat's name at the top; click to rename. Drawn by build()/render(), rebuilt by relabel(). */
   private titleBtn!: HTMLButtonElement;
   /** The inline rename input while it is open; render() must leave it alone. */
@@ -91,7 +93,7 @@ class Panel {
     this.agentKey = this.readAgentKey();
     this.build();
 
-    this.disposers.push(host.onContextChange(() => { this.refreshChips(); this.renderScope(); }), host.onThemeChange(() => { this.app.dataset.theme = host.theme(); }),
+    this.disposers.push(host.onContextChange(() => this.contextChanged()), host.onThemeChange(() => { this.app.dataset.theme = host.theme(); }),
       host.onSettingsChange(() => this.onOutsideSettings()));
     this.refreshChips();
     this.onHealth();
@@ -167,9 +169,10 @@ class Panel {
     this.titleBtn = h("button.hd__title", { type: "button", hidden: true, title: t("header.renameTip"), "aria-label": t("header.renameTip"), onclick: () => this.editTitle() }) as HTMLButtonElement;
     this.historyBtn = btn(t("history.title"), "history", () => this.show(this.view === "history" ? "chat" : "history"));
     this.statusBtn = h("button.stat", { type: "button", onclick: () => this.show(this.view === "status" ? "chat" : "status") }, h("span.stat__dot"), this.accountEl) as HTMLButtonElement;
+    this.newChatBtn = btn(t("common.newChat"), "plus", () => void this.newChatFromView());
     const hd = h("header.hd", null,
       btn(t("header.close"), "close", () => (root.host ?? this.app).dispatchEvent(new env.win.CustomEvent("zmc-close", { bubbles: true, composed: true }))),
-      btn(t("common.newChat"), "plus", () => void this.newChat()), this.historyBtn,
+      this.newChatBtn, this.historyBtn,
       h("span.hd__fill", null, this.titleBtn), this.statusBtn,
       btn(t("settings.title"), "gear", () => this.show(this.view === "settings" ? "chat" : "settings")));
     this.paperBtn = h("button.scope__tab", { type: "button", onclick: () => void this.switchScope("paper") }, t("scope.paper")) as HTMLButtonElement;
@@ -206,7 +209,7 @@ class Panel {
   // ───────────────────────────── screens ─────────────────────────────
 
   /** `at`: a card to scroll to (the empty state's Edit opens Settings at Skills and prompts). */
-  private show(v: View, at?: string): void {
+  private show(v: View, at?: string, focus = true): void {
     // Until the welcome is finished or skipped it stands in for the chat.
     if (v === "chat" && !this.host.getSettings().welcomed) v = "welcome";
     this.view = v;
@@ -214,14 +217,22 @@ class Panel {
     this.chatEl.hidden = v !== "chat";
     this.viewEl.hidden = v === "chat";
     this.historyBtn.setAttribute("aria-pressed", String(v === "history"));
+    this.newChatBtn.disabled = v === "paper" && !this.selectedPaper();
     this.statusBtn.setAttribute("aria-pressed", String(v === "status"));
     this.activeView = null;
     clear(this.viewEl);
     if (v === "chat") { this.composer.focus(); return; }
     const back = () => this.show("chat");
     const host = this.host;
+    if (v === "paper") this.paperListScope = this.selectedPaper();
     const screen =
-      v === "history" ? historyView(host, { scope: this.chat.scope, current: () => this.chat.saved?.id ?? null, back, resume: (s) => void this.openSaved(s), deleted: (id) => { if (this.chat.saved?.id === id) void this.newChat(); }, renamed: (s) => this.chat.adoptRename(s.id, s.title) })
+      v === "history" || v === "paper" ? historyView(host, {
+        scope: v === "paper" ? this.paperListScope : this.chat.scope,
+        ...(v === "paper" ? { paper: { create: () => void this.newChatFromView() } } : {}),
+        current: () => this.chat.saved?.id ?? null, back, resume: (s) => void this.openSaved(s),
+        deleted: (id) => { if (this.chat.saved?.id === id) void this.newChat().then(() => { if (v === "paper") this.show("paper"); }); },
+        renamed: (s) => this.chat.adoptRename(s.id, s.title),
+      })
       : v === "welcome" ? welcomeView(host, this.health, { done: () => void this.finishWelcome(), recheck: () => void this.health.refresh(), changed: () => this.onSettings(), openSettings: () => this.show("settings") })
       : v === "status" ? statusView(host, { back, initial: this.health.checks, openSettings: () => this.show("settings"), changed: (c) => this.health.set(c) })
       : settingsView(host, { back, statuses: () => this.health.statuses, refreshStatuses: () => void this.health.refreshStatuses().then(() => this.activeView?.render?.()), changed: () => this.onSettings(), cleared: () => this.onCleared(), look: this.look,
@@ -229,7 +240,7 @@ class Panel {
     this.activeView = screen;
     this.viewEl.append(screen.el);
     this.activeView.refresh?.();
-    (this.viewEl.querySelector(".vw__head button, .wcard--on") as HTMLElement | null)?.focus({ preventScroll: true });
+    if (focus) (this.viewEl.querySelector(".vw__head button, .wcard--on") as HTMLElement | null)?.focus({ preventScroll: true });
     if (at) this.viewEl.querySelector(at)?.scrollIntoView({ block: "start" });
   }
 
@@ -338,8 +349,33 @@ class Panel {
 
   private rememberDraft(): void { this.drafts.set(this.draftKey(), this.composer.ta.value); }
 
+  private selectedPaper(): ChatScope | undefined {
+    const scope = this.host.chatScope("paper");
+    return scope.kind === "paper" ? scope : undefined;
+  }
+
+  private contextChanged(): void {
+    this.refreshChips();
+    this.renderScope();
+    if (this.view !== "paper") return;
+    const selected = this.selectedPaper();
+    const before = this.paperListScope;
+    // Page/selection changes within the same paper must not reset search or keyboard focus.
+    if (selected && before && sameScope(selected, before) && selected.label === before.label) return;
+    if (!selected && !before) return;
+    this.show("paper", undefined, false);
+  }
+
+  private async newChatFromView(): Promise<void> {
+    if (this.view !== "paper") { await this.newChat(); return; }
+    const scope = this.selectedPaper();
+    if (!scope || (this.chat.busy && !this.host.remote)) return;
+    await this.newChat(scope);
+  }
+
   private async switchScope(kind: ChatScope["kind"]): Promise<void> {
     if (this.switchingScope || (this.chat.busy && !this.host.remote)) return;
+    if (kind === "paper") { this.show("paper"); return; }
     const scope = this.host.chatScope(kind);
     if (scope.kind !== kind || sameScope(scope, this.chat.scope)) return;
     this.switchingScope = true;

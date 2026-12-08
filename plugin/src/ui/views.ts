@@ -110,7 +110,7 @@ export function frame(title: string, back: () => void, ...body: (HTMLElement | n
 
 // ───────────────────────────── history ─────────────────────────────
 
-export function historyView(host: PanelHost, o: { scope?: ChatScope; current(): string | null; back(): void; resume(s: SavedSession): void; deleted(id: string): void; renamed?(s: SavedSession): void }): { el: HTMLElement; refresh(): void } {
+export function historyView(host: PanelHost, o: { scope?: ChatScope; paper?: { create(): void }; current(): string | null; back(): void; resume(s: SavedSession): void; deleted(id: string): void; renamed?(s: SavedSession): void }): { el: HTMLElement; refresh(): void } {
   const list = h("div.hist__list");
   const q = h("input.input", { type: "search", placeholder: t("history.search"), "aria-label": t("history.search") }) as HTMLInputElement;
   let all: SavedSession[] | null = null;
@@ -155,13 +155,14 @@ export function historyView(host: PanelHost, o: { scope?: ChatScope; current(): 
     const needle = q.value.trim().toLowerCase();
     const rows = all.filter((s) => {
       const scope = scopeOf(s.scope);
-      return (filter.value === "all" || (filter.value === "current" ? !!o.scope && sameScope(scope, o.scope) : scope.kind === filter.value))
+      return (o.paper ? o.scope?.kind === "paper" && sameScope(scope, o.scope)
+        : filter.value === "all" || (filter.value === "current" ? !!o.scope && sameScope(scope, o.scope) : scope.kind === filter.value))
         && (!needle || `${s.title} ${scope.label ?? ""}`.toLowerCase().includes(needle));
     }).sort((a, b) => b.updatedAt - a.updatedAt);
     if (!rows.length) {
       setKids(list, h("div.vempty", null, icon("history"),
-        h("div.vempty__t", null, needle ? t("history.noMatch") : t("history.none")),
-        h("div.vempty__d", null, needle ? t("history.noMatchHint") : t("history.noneHint"))));
+        h("div.vempty__t", null, o.paper && !o.scope ? t("scope.pickPaper") : needle ? t("history.noMatch") : o.paper ? t("scope.noChats") : t("history.none")),
+        o.paper && !needle ? null : h("div.vempty__d", null, needle ? t("history.noMatchHint") : t("history.noneHint"))));
       return;
     }
     const out: HTMLElement[] = [];
@@ -198,7 +199,7 @@ export function historyView(host: PanelHost, o: { scope?: ChatScope; current(): 
         h("button.hrow__main", { type: "button", onclick: () => o.resume(s), ...(isCur ? { "aria-current": "true" } : {}) },
           h("span.hrow__t", null, s.title || t("history.untitled")),
           h("span.hrow__m", null, `${t(scopeOf(s.scope).kind === "paper" ? "scope.paper" : "scope.library")} · ${BACKEND_LABEL[s.backend] ?? s.backend} · ${relTime(s.updatedAt)}`),
-          s.scope?.label ? h("span.hrow__f", { title: s.scope.label }, s.scope.label) : null,
+          !o.paper && s.scope?.label ? h("span.hrow__f", { title: s.scope.label }, s.scope.label) : null,
           s.cwd ? h("span.hrow__f", { title: s.cwd }, icon("folder"), h("span", null, shortPath(s.cwd, 30))) : null),
         cmd ? h(`button.${done ? "lnk.hrow__copied" : "iconbtn.iconbtn.iconbtn--sm.hrow__cmd"}`, { type: "button", title: t("history.copyCmd"), "aria-label": done ? t("common.copied") : t("history.copyCmdFor", { title: s.title || t("history.chat") }), onclick: () => void copyCmd(s, cmd) }, icon(done ? "check" : "terminal"), done ? t("common.copied") : null) : null,
         h("button.iconbtn.iconbtn--sm.hrow__ren", { type: "button", "aria-label": t("history.renameFor", { title: s.title || t("history.chat") }), title: t("history.rename"), onclick: () => { renaming = s.id; renameDraft = s.title; paint(); env.win.setTimeout(() => (list.querySelector(".hrow__edit") as HTMLInputElement | null)?.select(), 0); } }, icon("pencil")),
@@ -222,7 +223,11 @@ export function historyView(host: PanelHost, o: { scope?: ChatScope; current(): 
   };
   q.addEventListener("input", paint);
   filter.addEventListener("change", paint);
-  const el = frame(t("history.title"), o.back, h("div.hist__search", null, q, filter), list);
+  const subject = o.paper ? h("div.hist__paper", null,
+    o.scope ? h("h3.hist__paper-title", null, o.scope.label) : null,
+    h("button.btn.btn--solid", { type: "button", disabled: o.scope ? null : true, onclick: o.paper.create }, icon("plus"), t("common.newChat"))) : null;
+  const el = frame(t(o.paper ? "scope.paperChats" : "history.title"), o.back, subject,
+    o.paper && !o.scope ? null : h("div.hist__search", null, q, o.paper ? null : filter), list);
   return { el, refresh };
 }
 

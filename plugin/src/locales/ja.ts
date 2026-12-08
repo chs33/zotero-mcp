@@ -3,6 +3,8 @@ import type { Catalog } from "../i18n.ts";
 
 const ja: Catalog = {
   // conversation scope
+  "scope.paperChats": "論文のチャット",
+  "scope.noChats": "この論文のチャットはまだありません",
   "scope.paperTitle": "この論文について質問",
   "scope.paperHint": "このチャットはこの論文に紐づきます。テキストや図を選択して質問したり、@ で資料を追加したり、/ でスキルやプロンプトを選べます。",
   "scope.libraryHint": "ライブラリ内の資料を検索・比較します。@ で論文を添付し、/ でスキルやプロンプトを選べます。",
@@ -10,7 +12,7 @@ const ja: Catalog = {
   "scope.library": "ライブラリチャット",
   "scope.choose": "チャットの対象",
   "scope.pickPaper": "論文を開くか、アイテムを1件選択して論文チャットを開始します",
-  "scope.openPaper": "{name} のチャットを開く",
+  "scope.openPaper": "{name} のチャットを表示",
   "scope.wait": "回答を待つか、停止してからチャットを切り替えてください",
   "scope.failed": "チャットを切り替えられませんでした: {error}",
   "scope.unavailable": "この会話の論文またはライブラリはこのコンピューターでは利用できません",
@@ -58,7 +60,6 @@ const ja: Catalog = {
   "empty.pinSkillTip": "{label}：{name} スキル",
   "empty.skill": "スキル",
   "empty.title": "ライブラリに質問",
-  "empty.lead": "エージェントは Zotero で開いているものを把握し、zotero-cli を通じて作業します。テキストや図を選択して質問したり、@ で資料を追加したり、/ でスキルやプロンプトを呼び出したりできます。",
   "empty.startWith": "すぐに始める",
   "empty.noPins": "「設定」でスキルやプロンプトを最大 4 つまでピン留めすると、ここからすぐに始められます。/ を入力するとすべて表示されます。",
   // frame

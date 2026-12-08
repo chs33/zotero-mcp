@@ -50,12 +50,41 @@ test("Tailscale identity authenticates only allowlisted users on the private Uni
 });
 
 test("TCP requests cannot authenticate, including forged identity and retired credentials", async t => {
-  const server = createHttpServer(service, [user]);
+  const server = createHttpServer(service, [user], [], ["100.64.0.1"]);
   await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
   t.after(() => close(server));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1/health`;
   assert.equal((await fetch(url, { headers: { "Tailscale-User-Login": user, "X-Forwarded-For": "100.64.0.1" } })).status, 401);
   assert.equal((await fetch(url, { headers: { Authorization: "Bearer obsolete" } })).status, 401);
+});
+
+test("tagged clients need an explicit exact device address from Serve on the Unix socket", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "za-device-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const socket = prepareTailscaleSocket(dir);
+  const ip = "100.98.130.32", ipv6 = "fd7a:115c:a1e0::e239:8220";
+  const server = createHttpServer(service, [user], [], [ip, ipv6]);
+  await new Promise<void>(r => server.listen(socket, r));
+  t.after(() => close(server));
+  assert.equal(await unix(socket), 401);
+  for (const address of [ip, ipv6, "fd7a:115c:a1e0:0:0:0:e239:8220"]) {
+    assert.equal(await unix(socket, { "X-Forwarded-For": address }), 200);
+  }
+  for (const address of ["100.98.130.33", "127.0.0.1", "::1", `${ip}, 100.98.130.33`, `100.98.130.33, ${ip}`, `${ip}:443`]) {
+    assert.equal(await unix(socket, { "X-Forwarded-For": address }), 401);
+  }
+  assert.equal(await unix(socket, { "X-Forwarded-For": [ip, ip] }), 401);
+  assert.equal(await unix(socket, { "X-Forwarded-For": ip, "Tailscale-Funnel-Request": "?1" }), 401);
+  assert.equal(await unix(socket, { "Tailscale-User-Login": user, "Tailscale-Funnel-Request": "?1" }), 401);
+  assert.equal(await unix(socket, { "X-Forwarded-For": ip, Origin: "https://evil.invalid" }), 403);
+  assert.equal(await unix(socket, { "X-Forwarded-For": ip, "Content-Type": "application/json" }, "POST"), 200);
+  assert.equal(await unix(socket, { "Tailscale-User-Login": user }), 200);
+});
+
+test("device grants reject wildcards, network ranges, and non-Tailscale addresses", () => {
+  for (const ip of ["*", "", "100.64.0.0/10", "100.63.255.255", "100.128.0.1", "127.0.0.1", "192.168.1.1", "::1", "2001:db8::1", "fd7a:115c:a1e1::1", "100.98.130.32,100.98.130.33"]) {
+    assert.throws(() => createHttpServer(service, [user], [], [ip]), /exact Tailscale IP/);
+  }
 });
 
 test("an allowlist is required and socket recovery preserves ordinary files", async t => {

@@ -1,5 +1,19 @@
 import { lstatSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { isIP } from "node:net";
+
+/** A single Tailscale address, never a proxy chain, subnet, LAN or loopback IP. */
+export function tailscaleAddress(value: string): string | undefined {
+  if (isIP(value) === 4) {
+    const [first, second] = value.split(".").map(Number);
+    return first === 100 && second! >= 64 && second! <= 127 ? value : undefined;
+  }
+  if (isIP(value) === 6) {
+    const normalized = new URL(`http://[${value}]`).hostname.slice(1, -1);
+    return normalized.startsWith("fd7a:115c:a1e0:") ? normalized : undefined;
+  }
+  return undefined;
+}
 
 /** Call only while holding the service data-directory lock (service/start.sh).
  * Serve runs as root and can reach this socket; other local accounts cannot.

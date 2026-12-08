@@ -217,7 +217,7 @@ Exit condition: Codex and a qualified second backend share the application index
 - [x] Add a service supervisor configuration, health check, bounded logging and graceful shutdown.
 - [x] Verify whether Ubuntu Zotero must remain running for the configured writes and synchronization; document that dependency separately from CLI reads.
 - [x] Provide installation, connection, upgrade, backup and restore instructions.
-- [x] Serve through a private Unix socket behind Tailscale Serve. Require an exact Tailscale login allowlist and preserve origin checks. No TCP listener, SSH forwarding or shared application credential is supported.
+- [x] Serve through a private Unix socket behind Tailscale Serve. Require an exact Tailscale login allowlist, with optional exact device-address grants for tagged clients, and preserve origin checks. No TCP listener, SSH forwarding or shared application credential is supported.
 - [x] Limit uploads, validate protocol inputs and resolve assets/workspaces only through server-managed IDs. Do not expose arbitrary client-supplied executable commands or filesystem paths.
 - [ ] Exercise restore from a disposable backup containing the service store, assets, workspaces and required native agent state.
 - [x] Preserve local histories. Do not automatically import or merge Mac native sessions. A later import can distinguish readable transcript archives from genuinely resumable migrated sessions.

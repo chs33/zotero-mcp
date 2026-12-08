@@ -3,6 +3,8 @@ import type { Catalog } from "../i18n.ts";
 
 const de: Catalog = {
   // conversation scope
+  "scope.paperChats": "Chats zu diesem Paper",
+  "scope.noChats": "Noch keine Chats zu diesem Paper",
   "scope.paperTitle": "Fragen zu diesem Paper",
   "scope.paperHint": "Dieser Chat bleibt bei diesem Paper. Wählen Sie Text oder eine Abbildung aus, geben Sie @ für weitere Quellen oder / für Skills und Prompts ein.",
   "scope.libraryHint": "Durchsuchen und vergleichen Sie Quellen in Ihrer Bibliothek. Mit @ hängen Sie Paper an, mit / öffnen Sie Skills und Prompts.",
@@ -10,7 +12,7 @@ const de: Catalog = {
   "scope.library": "Bibliotheks-Chat",
   "scope.choose": "Chat-Bereich",
   "scope.pickPaper": "Öffnen Sie ein Paper oder wählen Sie einen Eintrag für einen Paper-Chat aus",
-  "scope.openPaper": "Chat für {name} öffnen",
+  "scope.openPaper": "Chats zu {name} anzeigen",
   "scope.wait": "Warten Sie auf die Antwort oder drücken Sie vor dem Wechsel Stopp",
   "scope.failed": "Chat-Wechsel fehlgeschlagen: {error}",
   "scope.unavailable": "Das Paper oder die Bibliothek dieses Chats ist auf diesem Computer nicht verfügbar",
@@ -58,7 +60,6 @@ const de: Catalog = {
   "empty.pinSkillTip": "{label}: der Skill {name}",
   "empty.skill": "Skill",
   "empty.title": "Fragen Sie Ihre Bibliothek",
-  "empty.lead": "Ihr Agent sieht, was Sie in Zotero geöffnet haben, und arbeitet über zotero-cli. Markieren Sie Text oder eine Abbildung, um danach zu fragen, tippen Sie @, um eine Quelle hinzuzufügen, oder /, um Ihre Skills und Prompts zu öffnen.",
   "empty.startWith": "Beginnen mit",
   "empty.noPins": "Heften Sie in den Einstellungen bis zu vier Skills oder Prompts an, um hier damit zu beginnen, oder tippen Sie /, um alle zu durchsuchen.",
   // frame

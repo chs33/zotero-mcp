@@ -3,6 +3,8 @@
 // Intl.PluralRules category. A new key goes here first, then into every other catalog (test/i18n.test.ts checks).
 const en = {
   // conversation scope
+  "scope.paperChats": "Paper chats",
+  "scope.noChats": "No chats for this paper yet",
   "scope.paperTitle": "Ask about this paper",
   "scope.paperHint": "This chat stays with this paper. Select text or a figure to ask about it, type @ to add a source, or / for your skills and prompts.",
   "scope.libraryHint": "Search and compare sources across your library. Type @ to attach papers, or / for your skills and prompts.",
@@ -10,7 +12,7 @@ const en = {
   "scope.library": "Library chat",
   "scope.choose": "Chat scope",
   "scope.pickPaper": "Open a paper or select one item to start a paper chat",
-  "scope.openPaper": "Open chat for {name}",
+  "scope.openPaper": "View chats for {name}",
   "scope.wait": "Wait for the answer or press Stop before switching chats",
   "scope.failed": "Could not switch chats: {error}",
   "scope.unavailable": "The conversation’s paper or library is unavailable on this computer",
@@ -58,7 +60,6 @@ const en = {
   "empty.pinSkillTip": "{label}: the {name} skill",
   "empty.skill": "skill",
   "empty.title": "Ask your library",
-  "empty.lead": "Your agent sees what you have open in Zotero and works through zotero-cli. Select text or a figure to ask about it, type @ to add a source, or / for your skills and prompts.",
   "empty.startWith": "Start with",
   "empty.noPins": "Pin up to four skills or prompts in Settings to start with them here, or type / to browse them all.",
   // frame

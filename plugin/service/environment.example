@@ -6,6 +6,10 @@ ZOTERO_AGENT_USER_ID=YOUR_ZOTERO_USER_ID
 # Required: exact Tailscale login names (comma-separated) allowed to use the service.
 # Point Tailscale Serve at ZOTERO_AGENT_DATA/tailscale/agent.sock.
 ZOTERO_AGENT_TAILSCALE_USERS=you@example.com
+# Optional: exact Tailscale IPs of trusted tagged clients, including this server.
+# Obtain both addresses with `tailscale ip`; this grants access to the whole device.
+# No CIDRs, LAN or loopback addresses. Serve must overwrite X-Forwarded-For.
+# ZOTERO_AGENT_TAILSCALE_IPS=100.98.130.32,fd7a:115c:a1e0::e239:8220
 # Set only after qualify:remote passes for this backend/bridge installation.
 ZOTERO_AGENT_CODEX_RESUME_QUALIFIED=0
 # Privileged Zotero fetch on Ubuntu emits no Origin. If a Mac sends one, allow its exact measured origin.

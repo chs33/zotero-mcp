@@ -302,7 +302,7 @@ export interface SkillHost {
 }
 
 export interface PanelSettings {
-  /** Restart Zotero after changing connection settings. Credentials live in the login manager. */
+  /** Restart Zotero after changing connection settings. Remote access uses Tailscale. */
   connection?: { mode: "local" | "remote"; url: string; backendId: string };
   backend: BackendId;
   customAgent?: CustomAgentConfig;
