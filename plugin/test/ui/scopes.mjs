@@ -30,6 +30,8 @@ try {
     { id: "reader:PAPER002", kind: "reader", label: "Paper B", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "PAPER002", attachmentKey: "ATT00002", pageIndex: 9 } },
     { id: "selection:B", kind: "selection", label: "Selection B", text: "SECRET PASSAGE FROM B", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "PAPER002", attachmentKey: "ATT00002" } },
   ]));
+  assert.ok(await page.locator(".hist__paper").isVisible(), "another reader opens its paper chats");
+  await page.getByRole("button", { name: "Back to the chat", exact: true }).click();
   await send(page, "Still about A");
   const prompt = await page.evaluate(() => window.__zmc.sim.prompts.at(-1).text);
   assert.match(prompt, /BM2004AB/);
@@ -56,7 +58,7 @@ try {
   assert.equal(sessions.length, 3);
   assert.equal(new Set(sessions.map(s => s.agentSessionId)).size, 3, "modes must not share native agent context");
   await page.evaluate(() => window.__zmc.sim.setContext("item"));
-  await paper(page).click(); // return to A explicitly
+  // Returning to A opens its paper list automatically.
   await page.locator(".hrow__main").first().click();
   await page.waitForFunction(() => window.__zmc.shadow.querySelectorAll(".msg--user").length === 2);
   assert.equal(await page.locator(".cin").inputValue(), "Unsent draft for A");
@@ -93,6 +95,8 @@ try {
   await busy.waitForSelector(".md--streaming");
   assert.ok(await library(busy).isDisabled());
   await busy.evaluate(() => window.__zmc.sim.setContext("area"));
+  assert.ok(await busy.locator(".hist__paper").isVisible());
+  await busy.getByRole("button", { name: "Back to the chat", exact: true }).click();
   assert.equal(await busy.locator(".scope__subject").innerText(), original.scope.label);
   await busy.locator(".cin").press("Escape");
   await busy.waitForSelector('.msg--assistant[data-state="cancelled"]');

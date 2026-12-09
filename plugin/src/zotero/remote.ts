@@ -34,7 +34,7 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
         const settings = host.getSettings();
         const selections = Object.fromEntries((["model", "mode", "effort"] as const).flatMap(key => settings[key][settings.backend] ? [[key, settings[key][settings.backend]]] : []));
         const c = id ? page?.conversation ?? await client.request<Conversation>(`/conversations/${id}`)
-          : (await client.command("create", { backendId: local.getSettings().connection?.backendId ?? "codex", title: "New conversation", scope: conversationScope(scope), ...selections })).result as Conversation;
+          : (await client.wait(await client.command("create", { backendId: local.getSettings().connection?.backendId ?? "codex", title: "New conversation", scope: conversationScope(scope), ...selections }))).result as Conversation;
         const session = new RemoteSession(client, c, page?.cursor ?? 0, displayEvent);
         return { session, saved: savedConversation(c) };
       },
@@ -58,7 +58,10 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
     },
     async loadEvents(id) { const page = await client.readAll(id); loaded.set(id, page); return page.events.map(displayEvent); },
     appendEvent: async () => {}, // server events must never be echoed into local storage
-    deleteSession: unavailable,
+    async deleteSession(id) {
+      await client.wait(await client.command("delete", {}, id));
+      loaded.delete(id);
+    },
     clearHistory: unavailable,
     renameSession: async (id, title) => { await client.command("rename", { title }, id); },
     paperContext: async () => [],
@@ -70,7 +73,7 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
     skills: { ...local.skills, list: async () => [], pick: unavailable, inspect: unavailable, add: unavailable, use: unavailable },
     async doctor() {
       await client.request("/health");
-      return [{ id: "backend", ok: true, label: "Ubuntu conversation service", detail: "Connected. Backend startup and library access are checked when a turn starts. Remote Translate, skill management, conversation deletion and arbitrary file downloads are not yet supported." }];
+      return [{ id: "backend", ok: true, label: "Ubuntu conversation service", detail: "Connected. Backend startup and library access are checked when a turn starts. Remote Translate, skill management, clearing all history and arbitrary file downloads are not yet supported." }];
     },
   };
   return host;

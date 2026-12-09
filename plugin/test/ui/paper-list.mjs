@@ -56,7 +56,6 @@ try {
   assert.equal(await p.locator(".scope__subject").innerText(), "Paper B");
   assert.equal(await p.locator(".ubub__text").innerText(), "Other paper discussion");
   await p.evaluate(() => window.__zmc.sim.setContext("item"));
-  await openList(p);
   await p.locator(".hist__paper").getByRole("button", { name: "New chat", exact: true }).click();
   assert.equal(await p.locator(".scope__subject").innerText(), subject);
   assert.equal(await p.locator(".msg--user").count(), 0);
@@ -83,6 +82,35 @@ try {
   assert.deepEqual(p.errors, []);
   await p.context().close();
   console.log("PASS selected-item lists, library isolation, ordering, search, draft preservation, resume, and both New chat actions");
+
+  const nav = await openPanel(browser, { params: { nohistory: 1 } });
+  await seed(nav);
+  await nav.getByRole("button", { name: "Library chat", exact: true }).click();
+  await nav.waitForFunction(() => window.__zmc.shadow.querySelector('.scope__tab[aria-pressed="true"]')?.textContent === "Library chat");
+  await nav.locator(".cin").fill("Library draft");
+  await nav.evaluate(() => window.__zmc.sim.setContext("selection"));
+  assert.ok(await nav.locator(".chat").isVisible(), "same-paper selection keeps Library chat open");
+  await nav.evaluate(() => {
+    const outside = document.createElement("button");
+    outside.id = "zotero-selection";
+    document.body.append(outside);
+    outside.focus();
+  });
+  await selectB(nav);
+  await nav.waitForSelector(".hrow__main");
+  assert.deepEqual(await titles(nav), ["Other paper discussion"], "a different item opens its Paper chat list from Library chat");
+  assert.equal(await nav.evaluate(() => document.activeElement.id), "zotero-selection");
+  await nav.getByRole("button", { name: "Back to the chat", exact: true }).click();
+  assert.equal(await nav.locator(".cin").inputValue(), "Library draft");
+  assert.equal(await nav.getByRole("button", { name: "Library chat", exact: true }).getAttribute("aria-pressed"), "true");
+  await nav.evaluate(() => window.__zmc.sim.setContextChips([
+    { id: "reader:BM2004AB", kind: "reader", label: "Paper A", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "BM2004AB", attachmentKey: "ATT00001", pageIndex: 2 } },
+  ]));
+  await nav.waitForSelector(".hrow__main");
+  assert.deepEqual(await titles(nav), ["Recent discussion", "First discussion"], "a different reader also opens Paper chat");
+  assert.deepEqual(nav.errors, []);
+  await nav.context().close();
+  console.log("PASS item and reader navigation defaults to Paper chat and preserves Library chat drafts and keyboard focus");
 
   for (const width of [320, 420, 700]) for (const dark of [false, true]) {
     const p = await openPanel(browser, { width, dark, params: { nohistory: 1 } });

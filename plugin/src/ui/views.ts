@@ -174,7 +174,7 @@ export function historyView(host: PanelHost, o: { scope?: ChatScope; paper?: { c
       const isCur = o.current() === s.id;
       if (confirming === s.id) {
         out.push(h("div.hrow.hrow--confirm", { role: "group", "aria-label": t("history.deleteAsk", { title: s.title }) },
-          h("span.hrow__q", null, t("history.deleteThis")),
+          h("span.hrow__q", null, t(host.remote ? "history.deleteRemote" : "history.deleteThis")),
           h("button.btn.btn--sm.btn--danger", { type: "button", onclick: () => void del(s) }, t("common.delete")),
           h("button.btn.btn--sm", { type: "button", onclick: () => { confirming = null; paint(); } }, t("common.cancel"))));
         continue;

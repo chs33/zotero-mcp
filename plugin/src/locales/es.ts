@@ -74,6 +74,7 @@ const es: Catalog = {
   "history.terminalNote": "Pegue un comando copiado en una terminal para continuar ese chat allí. No lo ejecute en los dos sitios a la vez.",
   "history.deleteAsk": "¿Borrar {title}?",
   "history.deleteThis": "¿Borrar este chat?",
+  "history.deleteRemote": "¿Eliminar este chat compartido en todos los dispositivos?",
   "history.untitled": "Chat sin título",
   "history.copyCmd": "Copiar comando de terminal",
   "history.copyCmdFor": "Copiar comando de terminal de {title}",

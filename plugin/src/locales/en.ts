@@ -74,6 +74,7 @@ const en = {
   "history.terminalNote": "Paste a copied command in a terminal to continue that chat there. Don't run it in both places at once.",
   "history.deleteAsk": "Delete {title}?",
   "history.deleteThis": "Delete this chat?",
+  "history.deleteRemote": "Delete this shared chat on all devices?",
   "history.untitled": "Untitled chat",
   "history.copyCmd": "Copy terminal command",
   "history.copyCmdFor": "Copy terminal command for {title}",

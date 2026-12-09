@@ -74,6 +74,7 @@ const ptBR: Catalog = {
   "history.terminalNote": "Cole um comando copiado em um terminal para continuar esse chat lá. Não o execute nos dois lugares ao mesmo tempo.",
   "history.deleteAsk": "Remover {title}?",
   "history.deleteThis": "Remover este chat?",
+  "history.deleteRemote": "Excluir esta conversa compartilhada em todos os dispositivos?",
   "history.untitled": "Chat sem título",
   "history.copyCmd": "Copiar comando do terminal",
   "history.copyCmdFor": "Copiar comando do terminal de {title}",

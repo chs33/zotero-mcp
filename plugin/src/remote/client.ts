@@ -124,6 +124,12 @@ export class RemoteSession implements AgentSession {
         if (this.offline) this.emit({ t: "notice", level: "info", message: "Reconnected to Ubuntu." });
         this.offline = false;
       } catch (e) {
+        if (!this.detached && e instanceof ApiError && e.status === 404) {
+          this.detached = true;
+          if (this.conversation.activeRequest) this.emit({ t: "turn_end", turn: `turn:${this.conversation.activeRequest}`, stop: "cancelled" });
+          this.emit({ t: "notice", level: "error", message: "This conversation was deleted. Start a new chat to continue." });
+          return;
+        }
         if (!this.detached && !this.offline) this.emit({ t: "notice", level: "warn", message: `Connection lost; reconnecting. Server work may still be running. ${String(e)}` });
         this.offline = true;
       }
@@ -133,6 +139,7 @@ export class RemoteSession implements AgentSession {
     return p;
   }
   async submit(input: Submission): Promise<void> {
+    if (this.detached) throw new Error("This conversation is closed or deleted. Start a new chat to continue.");
     const payload = canonical(input);
     if (this.pending && this.pending.payload !== payload) throw new Error("A previous send has an unknown outcome; reconnect and inspect history before changing it");
     this.pending ??= { requestId: this.client.uuid(), payload };

@@ -74,6 +74,7 @@ const ja: Catalog = {
   "history.terminalNote": "コピーしたコマンドをターミナルに貼り付けると、そのチャットをターミナルで続けられます。両方で同時に実行しないでください。",
   "history.deleteAsk": "{title} を削除しますか？",
   "history.deleteThis": "このチャットを削除しますか？",
+  "history.deleteRemote": "この共有チャットをすべてのデバイスから削除しますか？",
   "history.untitled": "無題のチャット",
   "history.copyCmd": "ターミナル用コマンドをコピー",
   "history.copyCmdFor": "{title} のターミナル用コマンドをコピー",

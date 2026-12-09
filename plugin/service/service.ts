@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentRuntime, AgentSession, BackendId, Catalog, ChatEvent, StartOpts } from "../src/types.ts";
 import { catalogOf } from "../src/agent/runtime.ts";
@@ -34,6 +34,7 @@ export class ConversationService {
   private opts: ServiceOptions;
   private briefHash: string;
   private sessions = new Map<string, AgentSession>();
+  private detach = new Map<string, () => void>();
   private tasks = new Set<Promise<void>>();
   private closing = false;
   private catalogs = new Map<string, Promise<Catalog>>();
@@ -100,7 +101,23 @@ export class ConversationService {
         cmd = { ...cmd, conversationId: c.id, result: c };
       } else {
         const c = this.store.get(conversationId);
+        if (c.activeRequest && this.store.command(c.activeRequest).operation === "delete") throw new ServiceError(409, "Conversation is being deleted");
         switch (operation) {
+          case "delete": {
+            fields(args, []);
+            if (c.activeRequest) throw new ServiceError(409, "Conversation is busy. Stop it and wait for it to finish before deleting.");
+            cmd.state = "accepted";
+            this.store.save({ ...c, activeRequest: requestId, status: "running" });
+            launch = async () => {
+              await this.closeSession(c.id);
+              rmSync(join(this.opts.directory, "archives", `${c.id}.jsonl`), { force: true });
+              this.store.transaction(() => {
+                this.store.deleteConversation(c.id, requestId);
+                this.store.update({ ...this.store.command(requestId), state: "completed" });
+              });
+            };
+            break;
+          }
           case "rename": {
             fields(args, ["title"]);
             this.store.save({ ...c, title: string(args.title, 256), titleLocked: true, updatedAt: Date.now() });
@@ -147,9 +164,7 @@ export class ConversationService {
             cmd.state = "accepted";
             this.store.save({ ...c, activeRequest: requestId, status: "running" });
             launch = async () => {
-              const session = this.sessions.get(c.id);
-              this.sessions.delete(c.id);
-              await session?.close();
+              await this.closeSession(c.id);
               this.finish(c.id, requestId, "completed");
             };
             break;
@@ -197,12 +212,14 @@ export class ConversationService {
     await this.opts.prepare?.(cwd);
     const archive = join(this.opts.directory, "archives");
     mkdirSync(archive, { recursive: true, mode: 0o700 });
-    const session = await this.opts.runtime.start({ recordAgentFrame: line => appendFileSync(join(archive, `${c.id}.jsonl`), JSON.stringify({ at: Date.now(), line }) + "\n", { mode: 0o600, flush: true }), ...b.options, backend: b.backend, cwd, brief: this.opts.brief,
+    let recording = true;
+    const session = await this.opts.runtime.start({ recordAgentFrame: line => { if (recording) appendFileSync(join(archive, `${c.id}.jsonl`), JSON.stringify({ at: Date.now(), line }) + "\n", { mode: 0o600, flush: true }); }, ...b.options, backend: b.backend, cwd, brief: this.opts.brief,
       ...(c.nativeSessionId ? { resumeSessionId: c.nativeSessionId, requireLoadSession: true } : {}),
       ...(c.model ? { model: c.model } : {}), ...(c.mode ? { mode: c.mode } : {}), ...(c.effort ? { effort: c.effort } : {}) });
     this.sessions.set(c.id, session);
     this.remember(c.id, session);
-    session.on(ev => {
+    const unsubscribe = session.on(ev => {
+      if (this.sessions.get(c.id) !== session) return;
       try { this.event(c.id, ev); }
       catch (e) {
         // ACP listeners isolate UI exceptions. Persistence failures must instead stop server work.
@@ -211,7 +228,15 @@ export class ConversationService {
         throw e;
       }
     });
+    this.detach.set(c.id, () => { recording = false; unsubscribe(); });
     return session;
+  }
+  private async closeSession(id: string): Promise<void> {
+    const session = this.sessions.get(id);
+    this.sessions.delete(id);
+    this.detach.get(id)?.();
+    this.detach.delete(id);
+    await session?.close();
   }
   private remember(id: string, session: AgentSession): void {
     const c = this.store.get(id);
@@ -267,9 +292,7 @@ export class ConversationService {
       this.store.append(id, { t: "turn_end", turn: `turn:${requestId}`, stop: "error" });
       this.store.append(id, { t: "notice", level: "error", message: `${uncertain ? "Outcome uncertain" : c.nativeSessionId ? "Resume/start failed" : "Start failed"}: ${String(e)}` });
       this.finish(id, requestId, uncertain ? "uncertain" : "failed", String(e), !!c.nativeSessionId && !prompted);
-      const session = this.sessions.get(id);
-      this.sessions.delete(id);
-      await session?.close().catch(() => {});
+      await this.closeSession(id).catch(() => {});
     }
   }
   private async settings(id: string, request: string, args: Record<string, string>): Promise<void> {

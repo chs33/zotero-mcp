@@ -74,6 +74,7 @@ const de: Catalog = {
   "history.terminalNote": "Fügen Sie einen kopierten Befehl in ein Terminal ein, um den Chat dort fortzusetzen. Führen Sie ihn nicht an beiden Orten gleichzeitig aus.",
   "history.deleteAsk": "{title} löschen?",
   "history.deleteThis": "Diesen Chat löschen?",
+  "history.deleteRemote": "Diesen geteilten Chat auf allen Geräten löschen?",
   "history.untitled": "Chat ohne Titel",
   "history.copyCmd": "Terminal-Befehl kopieren",
   "history.copyCmdFor": "Terminal-Befehl für {title} kopieren",

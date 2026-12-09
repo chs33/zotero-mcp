@@ -74,6 +74,7 @@ const zhHant: Catalog = {
   "history.terminalNote": "將複製的指令貼到終端機，即可在終端機繼續這段對話。請勿同時在兩處執行。",
   "history.deleteAsk": "刪除「{title}」？",
   "history.deleteThis": "刪除這段對話？",
+  "history.deleteRemote": "在所有裝置上刪除此共用聊天？",
   "history.untitled": "未命名的對話",
   "history.copyCmd": "複製終端機指令",
   "history.copyCmdFor": "複製「{title}」的終端機指令",

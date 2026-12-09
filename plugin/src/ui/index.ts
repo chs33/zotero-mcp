@@ -56,6 +56,7 @@ class Panel {
   private navigation = 0;
   private drafts = new Map<string, string>();
   private paperListScope: ChatScope | undefined;
+  private contextPaper: ChatScope | undefined;
   /** The chat's name at the top; click to rename. Drawn by build()/render(), rebuilt by relabel(). */
   private titleBtn!: HTMLButtonElement;
   /** The inline rename input while it is open; render() must leave it alone. */
@@ -93,6 +94,7 @@ class Panel {
     this.agentKey = this.readAgentKey();
     this.build();
 
+    this.contextPaper = this.selectedPaper();
     this.disposers.push(host.onContextChange(() => this.contextChanged()), host.onThemeChange(() => { this.app.dataset.theme = host.theme(); }),
       host.onSettingsChange(() => this.onOutsideSettings()));
     this.refreshChips();
@@ -230,7 +232,7 @@ class Panel {
         scope: v === "paper" ? this.paperListScope : this.chat.scope,
         ...(v === "paper" ? { paper: { create: () => void this.newChatFromView() } } : {}),
         current: () => this.chat.saved?.id ?? null, back, resume: (s) => void this.openSaved(s),
-        deleted: (id) => { if (this.chat.saved?.id === id) void this.newChat().then(() => { if (v === "paper") this.show("paper"); }); },
+        deleted: (id) => { if (this.chat.saved?.id === id) { this.chat.forget(); void this.newChat().then(() => { if (v === "paper") this.show("paper"); }); } },
         renamed: (s) => this.chat.adoptRename(s.id, s.title),
       })
       : v === "welcome" ? welcomeView(host, this.health, { done: () => void this.finishWelcome(), recheck: () => void this.health.refresh(), changed: () => this.onSettings(), openSettings: () => this.show("settings") })
@@ -357,8 +359,17 @@ class Panel {
   private contextChanged(): void {
     this.refreshChips();
     this.renderScope();
-    if (this.view !== "paper") return;
     const selected = this.selectedPaper();
+    const changed = selected && (!this.contextPaper || !sameScope(selected, this.contextPaper));
+    this.contextPaper = selected;
+    // Follow item/reader navigation into the paper's list, keeping the open chat and its draft intact.
+    // Settings and onboarding stay open; page turns and selections in the same paper keep the chosen view.
+    if (changed && (this.view === "chat" || this.view === "history")) {
+      this.navigation++;
+      this.show("paper", undefined, false);
+      return;
+    }
+    if (this.view !== "paper") return;
     const before = this.paperListScope;
     // Page/selection changes within the same paper must not reset search or keyboard focus.
     if (selected && before && sameScope(selected, before) && selected.label === before.label) return;

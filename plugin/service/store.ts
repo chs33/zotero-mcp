@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { canonical, ServiceError } from "./protocol.ts";
 import type { Command, Conversation, Envelope, Permission, Submission } from "./protocol.ts";
 import type { ChatEvent } from "../src/types.ts";
@@ -50,7 +50,8 @@ export class Store {
   existing(requestId: string, payload: unknown): Command | undefined {
     const row = this.db.prepare("SELECT * FROM commands WHERE id=?").get(requestId);
     if (!row) return;
-    if (row.fingerprint !== canonical(payload)) throw new ServiceError(409, "Request ID reused with different payload");
+    const fingerprint = canonical(payload);
+    if (row.fingerprint !== fingerprint && row.fingerprint !== this.digest(fingerprint)) throw new ServiceError(409, "Request ID reused with different payload");
     return JSON.parse(row.json as string);
   }
   command(id: string): Command {
@@ -63,6 +64,20 @@ export class Store {
   }
   update(command: Command): void {
     this.db.prepare("UPDATE commands SET json=? WHERE id=?").run(JSON.stringify(command), command.requestId);
+  }
+  private digest(payload: string): string { return `sha256:${createHash("sha256").update(payload).digest("hex")}`; }
+  /** Called inside the deletion transaction. Keep content-free receipts so retries cannot recreate a chat. */
+  deleteConversation(id: string, requestId: string): void {
+    for (const row of this.db.prepare("SELECT id, fingerprint, json FROM commands WHERE json_extract(json,'$.conversationId')=? AND id<>?").all(id, requestId)) {
+      const cmd: Command = JSON.parse(row.json as string);
+      const fingerprint = row.fingerprint as string;
+      this.db.prepare("UPDATE commands SET fingerprint=?, json=? WHERE id=?").run(
+        fingerprint.startsWith("sha256:") ? fingerprint : this.digest(fingerprint),
+        JSON.stringify({ requestId: cmd.requestId, conversationId: id, operation: cmd.operation, state: "failed", result: "Conversation deleted" }), cmd.requestId);
+    }
+    this.db.prepare("DELETE FROM permissions WHERE conversation=?").run(id);
+    this.db.prepare("DELETE FROM events WHERE conversation=?").run(id);
+    this.db.prepare("DELETE FROM conversations WHERE id=?").run(id);
   }
   permissions(c: string): Permission[] {
     return this.db.prepare("SELECT json FROM permissions WHERE conversation=?").all(c).map(r => JSON.parse(r.json as string));

@@ -74,6 +74,7 @@ const fr: Catalog = {
   "history.terminalNote": "Collez la commande copiée dans un terminal pour poursuivre cette conversation là-bas. Ne la lancez pas aux deux endroits à la fois.",
   "history.deleteAsk": "Supprimer {title} ?",
   "history.deleteThis": "Supprimer cette conversation ?",
+  "history.deleteRemote": "Supprimer cette conversation partagée sur tous les appareils ?",
   "history.untitled": "Conversation sans titre",
   "history.copyCmd": "Copier la commande du terminal",
   "history.copyCmdFor": "Copier la commande du terminal pour {title}",

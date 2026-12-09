@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { cpSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRuntime } from "../../src/agent/runtime.ts";
 import { ConversationService } from "../../service/service.ts";
@@ -250,7 +250,122 @@ import { Chat } from "../../src/ui/chat.ts";
 import { env } from "../../src/ui/dom.ts";
 import { withDefaults } from "../../src/zotero/defaults.ts";
 import type { PanelHost } from "../../src/types.ts";
+import { remoteHost } from "../../src/zotero/remote.ts";
 env.win = globalThis as never;
+
+test("delete removes shared history, approvals and archives durably without recreating old requests", async t => {
+  const dir = tempDir("remote-delete-");
+  let s = fixture(dir); t.after(() => s.close());
+  const creation = req("create", { backendId: "codex", title: "private title" });
+  const c = s.execute(creation).conversationId;
+  const send = req("submit", input("SCENARIO:permit"), c);
+  const running = s.execute(send);
+  await waitFor(() => s.store.permissions(c).some(p => p.state === "pending"));
+  const p = s.store.permissions(c)[0]!;
+  s.execute(req("permission", { permissionId: p.id, optionId: "reject" }, c));
+  await done(s, running);
+  const archive = join(dir, "archives", `${c}.jsonl`);
+  assert.ok(existsSync(archive));
+  const artifact = join(dir, "workspaces", c, "research.txt");
+  writeFileSync(artifact, "keep my work");
+  const other = create(s);
+  const deletion = req("delete", {}, c);
+  const command = s.execute(deletion);
+  assert.equal(command.state, "accepted");
+  assert.throws(() => s.execute(req("submit", input("too late"), c)), /being deleted/);
+  assert.throws(() => s.execute(req("rename", { title: "too late" }, c)), /being deleted/);
+  assert.equal((await done(s, command)).state, "completed");
+  assert.equal(existsSync(archive), false);
+  assert.equal(readFileSync(artifact, "utf8"), "keep my work");
+  assert.throws(() => s.store.history(c), /not found/);
+  assert.deepEqual(s.store.permissions(c), []);
+  assert.equal(s.store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE conversation=?").get(c)!.n, 0);
+  const receipts = JSON.stringify(s.store.db.prepare("SELECT * FROM commands WHERE json_extract(json,'$.conversationId')=?").all(c));
+  assert.doesNotMatch(receipts, /private title|SCENARIO:permit/);
+  assert.equal(s.execute(send).state, "failed");
+  assert.equal(s.execute(creation).result, "Conversation deleted");
+  assert.throws(() => s.execute({ ...send, args: input("different") }), /different payload/);
+  assert.equal((await done(s, s.execute(req("submit", input("still works"), other)))).state, "completed");
+  await s.close(); s = fixture(dir);
+  assert.deepEqual(s.store.list().map(c => c.id), [other]);
+  assert.equal(s.execute(deletion).state, "completed", "lost deletion response stays retryable after restart");
+  assert.equal(s.execute(creation).state, "failed", "old create retries cannot resurrect the chat");
+});
+
+test("busy and malformed deletion requests leave the conversation intact", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  assert.throws(() => s.execute(req("delete", { force: true }, c)), /Unknown field/);
+  const turn = s.execute(req("submit", input("SCENARIO:permit"), c));
+  assert.throws(() => s.execute(req("delete", {}, c)), /Stop it/);
+  await waitFor(() => s.store.permissions(c).some(p => p.state === "pending"));
+  assert.throws(() => s.execute(req("delete", {}, c)), /Stop it/);
+  s.execute(req("cancel", { turnRequestId: turn.requestId }, c));
+  await done(s, turn);
+  assert.equal((await done(s, s.execute(req("delete", {}, c)))).state, "completed");
+});
+
+test("failed archive cleanup keeps history and allows an explicit deletion retry", async t => {
+  const dir = tempDir("remote-delete-failure-");
+  const s = fixture(dir); t.after(() => s.close());
+  const c = create(s);
+  const archive = join(dir, "archives", `${c}.jsonl`);
+  mkdirSync(archive, { recursive: true }); // A directory cannot be unlinked as an archive file.
+  const failed = await done(s, s.execute(req("delete", {}, c)));
+  assert.equal(failed.state, "uncertain");
+  assert.equal(s.store.get(c).activeRequest, undefined);
+  rmSync(archive, { recursive: true });
+  assert.equal((await done(s, s.execute(req("delete", {}, c)))).state, "completed");
+});
+
+test("interrupted deletion is recoverable without automatically deleting on restart", async t => {
+  const dir = tempDir("remote-delete-recover-");
+  let s = fixture(dir); t.after(() => s.close());
+  const c = create(s);
+  const deletion = req("delete", {}, c);
+  s.store.transaction(() => {
+    s.store.accept({ requestId: deletion.requestId, conversationId: c, operation: "delete", state: "accepted" }, deletion);
+    s.store.save({ ...s.store.get(c), activeRequest: deletion.requestId, status: "running" });
+  });
+  await s.close(); s = fixture(dir);
+  assert.equal(s.execute(deletion).state, "uncertain");
+  assert.equal(s.store.get(c).activeRequest, undefined);
+  assert.equal((await done(s, s.execute(req("delete", {}, c)))).state, "completed");
+});
+
+test("Zotero remote delete removes the HTTP history and other clients stop polling the missing chat", async t => {
+  const s = fixture();
+  const gateway = await startTestGateway(s);
+  const client = new RemoteClient(gateway.url, gateway.authenticatedFetch);
+  const c = create(s);
+  const session = new RemoteSession(client, s.store.get(c));
+  t.after(async () => { await session.close(); await gateway.close(); await s.close(); });
+  const events: import("../../src/types.ts").ChatEvent[] = [];
+  session.on(e => events.push(e));
+  await session.refresh();
+  const local = { getSettings: () => withDefaults({ connection: { mode: "remote", url: gateway.url, backendId: "codex" } }) } as PanelHost;
+  let dropped = false;
+  const fetcher: typeof fetch = async (url, init) => {
+    const response = await gateway.authenticatedFetch(url, init);
+    if (!dropped && init?.body && JSON.parse(String(init.body)).operation === "delete") {
+      dropped = true;
+      throw new Error("Deletion response lost after acceptance");
+    }
+    return response;
+  };
+  const win = { fetch: fetcher, crypto, setTimeout, clearTimeout, Headers, AbortController };
+  const host = remoteHost(local, win);
+  await host.deleteSession(c);
+  assert.equal(dropped, true);
+  assert.deepEqual(await host.sessions(), []);
+  await assert.rejects(client.history(c), /not found/);
+  await session.refresh();
+  assert.equal(events.filter(e => e.t === "notice" && e.message.includes("was deleted")).length, 1);
+  const before = events.length;
+  await session.refresh();
+  assert.equal(events.length, before, "404 is terminal, not an endless reconnect loop");
+  await assert.rejects(session.submit(input("do not revive")), /closed or deleted/);
+});
 
 test("two existing Chat controllers share a server session; leaving detaches without cancellation or local writes", async t => {
   const s = fixture();

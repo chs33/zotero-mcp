@@ -74,6 +74,7 @@ const zhHans: Catalog = {
   "history.terminalNote": "将复制的命令粘贴到终端中，即可在终端里继续该对话。请勿同时在两处运行。",
   "history.deleteAsk": "删除“{title}”？",
   "history.deleteThis": "删除此对话？",
+  "history.deleteRemote": "在所有设备上删除此共享聊天？",
   "history.untitled": "未命名对话",
   "history.copyCmd": "复制终端命令",
   "history.copyCmdFor": "复制“{title}”的终端命令",

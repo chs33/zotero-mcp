@@ -48,7 +48,7 @@ async function main(ctx) {
   // Save before any reader is open: all positions must be resolved again, then temporary readers closed.
   win.Zotero_Tabs.select("zotero-pane");
   await win.ZoteroPane.selectItem(parent.id);
-  const saved = await host.saveNote({ title: "Native citations", markdown: cases.map(c => `[${c.name} source](${c.href})`).join("\n\n") });
+  const saved = await host.saveNote({ title: "Native citations", markdown: cases.map(c => `A passage from the ${c.name.toUpperCase()} document. [${c.name} source](${c.href})`).join("\n\n") });
   check(!cases.some(c => currentReader(c.att)), "saving cleans up temporary reader tabs");
   const note = Zotero.Items.getByLibraryAndKey(parent.libraryID, saved.noteKey);
   const stored = [...note.getNote().matchAll(/data-annotation="([^"]+)"/g)].map(m => JSON.parse(decodeURIComponent(m[1])));
@@ -65,6 +65,13 @@ async function main(ctx) {
   await editor._initPromise;
   const editorDoc = editor._iframeWindow.document;
   await ctx.waitFor(() => editorDoc.querySelectorAll(".ProseMirror .highlight").length === 3, "native editor preserves annotations");
+  for (const mark of editorDoc.querySelectorAll(".ProseMirror .highlight")) {
+    let leaf = mark;
+    while (leaf.firstElementChild) leaf = leaf.firstElementChild;
+    check(editor._iframeWindow.getComputedStyle(leaf).color === "rgb(5, 162, 239)", "citation blue survives native editor parsing");
+    check(leaf.closest("u") || leaf.querySelector("u"), "citation underline survives native editor parsing");
+  }
+  await ctx.snapshot("citations-styled-in-note");
   // Dispatch the native editor's Show on Page action, without host.open or the plugin's resolver.
   for (let i = 0; i < cases.length; i++) {
     const c = cases[i];

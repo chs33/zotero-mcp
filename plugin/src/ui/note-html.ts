@@ -5,7 +5,7 @@
 // <pre class="math">$$…$$</pre> (schema version 9; Zotero writes 8 when a note has no math). Citation links stay
 // native annotation marks when resolved by the host, otherwise ordinary zotero:// links. A diagram becomes an embedded image when the host
 // imported its PNG (`image(i)`), else its SVG source as code.
-import { CALLOUT_KINDS, HEX_COLOR, mdToTree, walk } from "./markdown.ts";
+import { CALLOUT_KINDS, HEX_COLOR, TEXT_COLORS, mdToTree, walk } from "./markdown.ts";
 import type { MdEl, MdNode } from "./markdown.ts";
 import { t } from "../i18n.ts";
 import type { NoteCitation } from "../citation.ts";
@@ -96,7 +96,8 @@ export function noteHtml(markdown: string, o: NoteHtmlOpts = {}): string {
         const href = a.href ?? ""; // markdown.ts let only http(s) and zotero: links through
         const inner = n.tag === "cite" ? esc(textOf(n)) : kids(n);
         const citation = o.citation?.(href);
-        if (citation) return `<span class="highlight" data-annotation="${esc(encodeURIComponent(JSON.stringify(citation)))}">${inner}</span>`;
+        // Use editor-supported formatting marks: custom classes/styles are stripped on note reload.
+        if (citation) return `<span class="highlight" data-annotation="${esc(encodeURIComponent(JSON.stringify(citation)))}"><span style="color: ${TEXT_COLORS.blue}"><u>${inner}</u></span></span>`;
         return /^(?:https?|zotero):\/\//i.test(href) ? `<a href="${esc(href)}">${inner}</a>` : inner;
       }
       case "ol": return `<ol${a.start && /^\d{1,6}$/.test(a.start) ? ` start="${a.start}"` : ""}>${kids(n)}</ol>`;

@@ -24,7 +24,7 @@ test("native positions survive URL and saved note serialization, independently o
     const encoded = /data-annotation="([^"]+)"/.exec(html)?.[1];
     assert.ok(encoded);
     assert.deepEqual(JSON.parse(decodeURIComponent(encoded)), citation);
-    assert.match(html, />Author, section<\/span>/);
+    assert.match(html, /<u>Author, section<\/u>/);
     assert.doesNotMatch(html, /href=/);
     assert.match(noteHtml(source), /<a href=/, "an unresolved source keeps its original link");
   }
