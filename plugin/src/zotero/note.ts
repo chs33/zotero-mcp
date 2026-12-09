@@ -7,6 +7,7 @@ import type { ContextTracker } from "./context.ts";
 import { uriFor } from "./open.ts";
 import { t } from "../i18n.ts";
 import { scopeLibraryID } from "./scope.ts";
+import { noteCitations } from "./note-citations.ts";
 
 /** Under the item the user is on (the open reader's parent, or the selected item, or a selected child's parent); else standalone, in the selected collection. */
 function target(win: any, context: ContextTracker): { libraryID: number; parent: any | null; collection: any | null } {
@@ -32,6 +33,7 @@ export async function saveNote(win: any, context: ContextTracker, req: NoteReque
   if (to.parent) note.parentID = to.parent.id;
   else if (to.collection) note.addToCollection(to.collection.id);
   try {
+    const citations = await noteCitations(win, req.markdown);
     const keys: ({ key: string; width: number; height: number } | null)[] = [];
     if (req.images?.some(Boolean)) {
       await note.saveTx(); // an embedded image belongs to its note, so the note must exist first
@@ -41,7 +43,7 @@ export async function saveNote(win: any, context: ContextTracker, req: NoteReque
         keys.push({ key: att.key, width: img.width, height: img.height });
       }
     }
-    note.setNote(noteHtml(req.markdown, { ...(req.title ? { title: req.title } : {}), image: (i) => keys[i] ?? null }));
+    note.setNote(noteHtml(req.markdown, { ...(req.title ? { title: req.title } : {}), image: (i) => keys[i] ?? null, citation: href => citations.get(href) }));
     await note.saveTx();
   } catch (e) {
     if (note.id) await note.eraseTx().catch(() => {}); // never leave an empty note behind

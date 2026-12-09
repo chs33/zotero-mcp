@@ -182,7 +182,11 @@ Agents often answer with a ```` ```mermaid ```` block instead. The panel draws t
 
 ## Notes, math and formatting
 
-Under each answer, **Save as note** turns it into a Zotero note on the paper the conversation belongs to, or a standalone note for library chat. The note keeps headings, lists, tables, code, links (citation links still open the page), math (Zotero's note editor typesets it) and drawings as images; **Open** selects it. On the last answer, the bulb asks the agent to explain again, intuition first.
+Under each answer, **Save as note** turns it into a Zotero note on the paper the conversation belongs to, or a standalone note for library chat. The note keeps headings, lists, tables, code, links, math (Zotero's note editor typesets it) and drawings as images; **Open** selects it. On the last answer, the bulb asks the agent to explain again, intuition first.
+
+Source citations can navigate to passages in PDFs, EPUBs and HTML snapshots. PDF citations use the physical page; EPUB and HTML citations can use a distinctive verbatim quote, which the reader resolves to its native position. Selected passages and existing annotations supply citation targets directly. EPUB and HTML quotes that occur more than once, or cannot be found, open the attachment without choosing an arbitrary passage.
+
+**Save as note** embeds resolved passage positions in Zotero's native note annotation format. In the note editor, click the citation and use **Show on Page** to return to that passage, even after the chat closes or the plugin is disabled. This creates no highlight annotations in your library. Missing or ambiguous passages retain their original links; these links alone cannot reproduce the panel's quote highlighting. Position preservation applies to **Save as note**, not copying plain Markdown into a note.
 
 Answers and notes share a little formatting beyond Markdown: underline, strikethrough, sub- and superscript, and Zotero's text and highlight colours. The agent knows it, and `zotero-cli notes create/update` take the same text, so it can also write formatted notes directly.
 

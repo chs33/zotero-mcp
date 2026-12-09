@@ -3,6 +3,7 @@
 import type { ContextChip, ZoteroRef } from "../types.ts";
 import { t } from "../i18n.ts";
 import type { Key } from "../i18n.ts";
+import { readerPosition, type ReaderPosition } from "../citation.ts";
 
 const ANN_TYPE: Record<string, Key> = { highlight: "ann.highlight", underline: "ann.underline", note: "ann.note", text: "ann.text", image: "ann.image", ink: "ann.ink" };
 /** An annotation's type as Zotero's reader names it, in the user's language ("Highlight"). */
@@ -43,7 +44,7 @@ export function refOf(item: any, extra: Partial<ZoteroRef> = {}): ZoteroRef {
 
 export class ContextTracker {
   private listeners = new Set<() => void>();
-  private selections = new Map<number, { text: string; pageIndex: number | null; pageLabel: string | null }>();
+  private selections = new Map<number, { text: string; pageIndex: number | null; pageLabel: string | null; position?: ReaderPosition }>();
   private notifierID: string | null = null;
   private disposers: (() => void)[] = [];
   /** Area PNGs by annotation key, with the box they show: a resized box is a new picture. */
@@ -61,7 +62,8 @@ export class ContextTracker {
   private onPopup = (event: any) => {
     const a = event.params?.annotation;
     if (!a?.text || !event.reader?._item) return;
-    this.selections.set(event.reader.itemID, { text: a.text, pageIndex: a.position?.pageIndex ?? null, pageLabel: a.pageLabel ?? null });
+    const position = readerPosition(a.position);
+    this.selections.set(event.reader.itemID, { text: a.text, pageIndex: a.position?.pageIndex ?? null, pageLabel: a.pageLabel ?? null, ...(position ? { position } : {}) });
     this.changed();
   };
 
@@ -185,7 +187,7 @@ export class ContextTracker {
     if (!sel) return null;
     return {
       id: `selection:${att.key}`, kind: "selection", label: t("chip.selection"), auto: true, pinned: false,
-      ref: { ...refOf(att), ...(sel.pageIndex != null ? { pageIndex: sel.pageIndex } : {}), ...(sel.pageLabel ? { pageLabel: sel.pageLabel } : {}) },
+      ref: { ...refOf(att), ...(sel.pageIndex != null ? { pageIndex: sel.pageIndex } : {}), ...(sel.pageLabel ? { pageLabel: sel.pageLabel } : {}), ...(sel.position ? { position: sel.position } : {}) },
       text: sel.text,
     };
   }
@@ -211,7 +213,7 @@ export class ContextTracker {
     if (!ix.n) return "";
     const fmt = (c: Counts) => Object.entries(c).map(([k, n]) => `${n} ${k}${n > 1 ? "s" : ""}`).join(", ");
     const here = pageIndex != null ? ix.pages.get(pageIndex) : undefined;
-    return `In this PDF: ${ix.n} annotation${ix.n > 1 ? "s" : ""} (${fmt(ix.all)})${here ? `; on this page: ${fmt(here)}` : ""}. Read them with \`zotero-cli annotations list --item-key ${itemKey}\` if useful.`;
+    return `In this ${att.attachmentContentType === "application/pdf" ? "PDF" : "document"}: ${ix.n} annotation${ix.n > 1 ? "s" : ""} (${fmt(ix.all)})${here ? `; on this page: ${fmt(here)}` : ""}. Read them with \`zotero-cli annotations list --item-key ${itemKey}\` if useful.`;
   }
 
   /** Annotations selected in the reader's sidebar or canvas: a selected area becomes an image chip, the rest text. */
@@ -228,7 +230,8 @@ export class ContextTracker {
   /** One chip for an annotation; an image annotation is an "area". `auto` says whether the panel or the user added it. */
   annotationChip(ann: any, att: any, o: { auto: boolean; image?: { mime: "image/png"; data: string } | null }): ContextChip {
     const label = ann.annotationPageLabel || "?";
-    const ref: ZoteroRef = { ...refOf(att), annotationKey: ann.key, pageLabel: label, pageIndex: Number(JSON.parse(ann.annotationPosition || "{}").pageIndex ?? 0) };
+    const position = readerPosition(JSON.parse(ann.annotationPosition || "{}"));
+    const ref: ZoteroRef = { ...refOf(att), annotationKey: ann.key, pageLabel: label, ...(position ? { position, ...("pageIndex" in position ? { pageIndex: position.pageIndex } : {}) } : {}) };
     const own = { auto: o.auto, pinned: !o.auto, ref };
     if (ann.annotationType === "image") {
       return { id: `area:${ann.key}`, kind: "area", label: t("chip.areaPage", { page: label }), ...own, ...(o.image ? { image: o.image } : {}) };

@@ -2,6 +2,8 @@
 // quoted words for about 2 s (its own highlightedPosition, no annotation). A quote that is not there is a page jump.
 async function main(ctx) {
   const { Zotero } = ctx;
+  await ctx.waitFor(() => typeof ctx.win.ZoteroPane.collectionsView?._requireSingleSelection === "function", "collections view initialized");
+  await Zotero.Libraries.userLibrary.waitForDataLoad("item");
   const host = ctx.plugin.panel().host;
   const out = {};
   const check = (cond, msg) => { if (!cond) throw new Error("FAILED: " + msg); };

@@ -62,14 +62,14 @@ export interface ZoteroLink {
   /** The cited words (`&quote=`), which the reader flashes on the page. Only ever text to search for. */
   quote?: string;
   /** open-pdf (a page of an attachment) or select (an item in the library). */
-  action: "open-pdf" | "select" | "open-note" | "other";
+  action: "open" | "open-pdf" | "select" | "open-note" | "other";
 }
 
 /** zotero://open-pdf/library/items/KEY?page=8, zotero://select/groups/123/items/KEY, ... */
 export function parseZoteroUri(uri: string): ZoteroLink | null {
   const m = /^zotero:\/\/([a-z-]+)\/(library|groups\/(\d+))\/items\/([A-Za-z0-9]{8})(?:[/?#]|$)/.exec(uri.trim());
   if (!m) return null;
-  const action = m[1] === "open-pdf" || m[1] === "select" || m[1] === "open-note" ? m[1] : "other";
+  const action = m[1] === "open" || m[1] === "open-pdf" || m[1] === "select" || m[1] === "open-note" ? m[1] : "other";
   const q = /\?([^#]*)/.exec(uri)?.[1] ?? "";
   const params = new URLSearchParams(q);
   const pg = Number(params.get("page"));

@@ -127,11 +127,19 @@ Short. It states: you are in a Zotero side panel; use `zotero-cli` for the libra
 below; read the skill only for one not listed);
 the user's current focus arrives in each message as a `<zotero-context>` block; **cite with real Zotero links**
 `[Pager et al. 2009, p.8](zotero://open-pdf/library/items/ATTKEY?page=8)` (groups: `zotero://open-pdf/groups/<id>/items/KEY?page=8`;
-items without a PDF: `zotero://select/library/items/KEY`). The panel turns those links into citation chips and a click
-opens the page. Because they are ordinary Zotero URIs they stay valid when pasted into a note. An optional `&quote=` (6 to 15 words
-copied verbatim, URL-encoded) makes a click also flash that passage for 2 s: `zotero/quote.ts` finds it in the page's text
+EPUB/HTML: `zotero://open/library/items/KEY?quote=...`; items without an attachment: `zotero://select/library/items/KEY`). The panel turns those links into citation chips. An optional `&quote=` (6 to 30 words
+copied verbatim, URL-encoded) makes a click also flash that passage: `zotero/quote.ts` finds it in a PDF page's text
 (letters and digits only, so spacing, hyphenation, ligatures and quote styles never decide; then its first or last 8 words;
 then the pages either side) and the reader draws it; not found is a plain page jump. Zotero's own handler ignores the param.
+
+`zotero/passages.ts` searches the native document's DOM roots for EPUB/HTML, including unmounted EPUB chapters,
+and calls Zotero's `toSelector(range)`. Only a unique full quote resolves; repeated passages require a more specific quote
+or an existing position/annotation. The model never has to calculate character offsets. Selection context supplies a
+ready-made link with `position=` (URL-encoded JSON); existing annotation targets use `annotation=`. `citation.ts` validates
+the supported position subset: PDF page/rectangles, EPUB CFI, CSS plus text offsets, or body-relative text offsets.
+The generic `open` handler also accepts native `cfi=` and `sel=` links. PDF `page=` uses the physical 1-based page.
+Quote matching and position extensions are panel features; saving resolves them into native note metadata rather than
+relying on the ordinary Zotero URI handler to understand these extensions.
 
 The brief also sets reading economy: the context already has the paper's metadata and abstract and, once extracted, a
 full-text file to grep (print only the pages needed, never the whole file); without one, `zotero-cli read KEY --find "phrase"`
@@ -363,11 +371,11 @@ sent once with the brief, never per turn; the brief's own cap stays about the co
 
 ### Save as note (ui/note-html.ts pure, zotero/note.ts)
 
-`PanelHost.saveNote({title?, markdown, images?})` writes a child note of the item the user is on (the open reader's parent,
-the selected item, or a selected child's parent), else a standalone note in the selected collection; a read-only library is
+`PanelHost.saveNote({title?, markdown, images?, scope?})` follows the conversation's paper/library scope. Without a scope,
+it writes a child note of the open reader's parent or selected item's parent, else a standalone note in the selected collection; a read-only library is
 an error line, never a half note (an empty note is erased if an image import fails). The answer's question is the title.
 `note-html.ts` walks the same Markdown tree the panel renders and escapes everything: headings, lists, tables, code,
-`zotero://` citation links (clickable in the note), the formatting subset as the editor's marks (`<u>`, `<del>`, `<sub>`,
+native passage citations (or ordinary links when unresolved), the formatting subset as the editor's marks (`<u>`, `<del>`, `<sub>`,
 `<sup>`, `span style="color/background-color"`), math as the editor's own nodes. Measured on Zotero 10.0.5 (its note-editor
 bundle and the in-Zotero test):
 
@@ -378,8 +386,11 @@ bundle and the in-Zotero test):
   So the note is saved first, the images imported, the HTML written last. Each diagram's PNG comes from `diagram.ts pngOf`
   (the light export palette, on white), shown at its own width up to 640 px.
 - The editor's DOM serialises colours as `rgb()`/`rgba()`; the stored HTML keeps the hex.
-- Not produced: Zotero citation nodes (`span.citation` with item data; we write `zotero://` links instead), annotation
-  highlights (`span.highlight` with `data-annotation`), alignment, indent and text direction. `zotero-cli notes` keeps them
+- `zotero/note-citations.ts` resolves positions before serialization, reusing open readers and closing any temporary
+  background readers. `span.highlight` with encoded `data-annotation` embeds the attachment URI and native position.
+  Zotero's own **Show on Page** action works without the plugin or a source annotation item. Missing/ambiguous passages
+  retain their original link. `test/zotero/cite-formats.js` verifies the PDF/EPUB/HTML chat-to-note round trip in Zotero 10.0.6.
+- Not produced: Zotero bibliography citation nodes (`span.citation` with item data), alignment, indent and text direction. `zotero-cli notes` keeps them
   when a note is edited and written back.
 
 `zotero-cli notes create/update` take the same Markdown, converted server-side (`zotero_mcp/note_html.py`, markdown-it-py)

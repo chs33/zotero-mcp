@@ -7,6 +7,8 @@
 // Only erasable TypeScript (no enum, no parameter properties, no namespaces): node runs these files
 // directly in tests and esbuild bundles them for Gecko. Relative imports carry the `.ts` extension.
 
+import type { ReaderPosition } from "./citation.ts";
+
 // ───────────────────────────── Zotero references ─────────────────────────────
 
 /** Enough to find a thing in Zotero again. Page numbers are 0-based `pageIndex` plus the printed `pageLabel`. */
@@ -20,6 +22,7 @@ export interface ZoteroRef {
   pageLabel?: string;
   annotationKey?: string;
   collectionKey?: string;
+  position?: ReaderPosition;
 }
 
 /** Stable across synced computers; `local` is only for an unsynced profile. */

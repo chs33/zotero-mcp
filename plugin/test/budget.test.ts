@@ -15,8 +15,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Raised 2026-11-12 with Mermaid diagrams (#823): 981k -> 1003k for ui/mermaid.ts, run only once a diagram shows; the mermaid
 // library itself would have been 5.5 MB. The xpi 322k -> 331k.)
 // Raised 2026-12-05 for the opt-in remote HTTP client/host and connection settings (~14 KB).
+// Raised 2026-12-08 for native EPUB/HTML passage resolution and note citation persistence (~7 KB).
 // The startup-only plugin.js budget is unchanged; service/ is not shipped in either browser bundle.
-const BUDGET = { "plugin.js": 12_000, "panel.js": 1_060_000, "zotero-agent.xpi": 350_000 };
+const BUDGET = { "plugin.js": 12_000, "panel.js": 1_070_000, "zotero-agent.xpi": 355_000 };
 
 test("bundles stay within their size budget", () => {
   execFileSync("node", [join(root, "scripts", "build.mjs")], { cwd: root, stdio: "pipe" });

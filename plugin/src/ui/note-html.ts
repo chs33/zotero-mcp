@@ -3,17 +3,20 @@
 // escapes every text and attribute it writes: the note gets the tags below and nothing from the agent as markup.
 // Math becomes the note editor's own math nodes, which it renders with KaTeX: <span class="math">$…$</span> and
 // <pre class="math">$$…$$</pre> (schema version 9; Zotero writes 8 when a note has no math). Citation links stay
-// ordinary zotero:// links, which the note keeps clickable. A diagram becomes an embedded image when the host
+// native annotation marks when resolved by the host, otherwise ordinary zotero:// links. A diagram becomes an embedded image when the host
 // imported its PNG (`image(i)`), else its SVG source as code.
 import { CALLOUT_KINDS, HEX_COLOR, mdToTree, walk } from "./markdown.ts";
 import type { MdEl, MdNode } from "./markdown.ts";
 import { t } from "../i18n.ts";
+import type { NoteCitation } from "../citation.ts";
 
 export interface NoteHtmlOpts {
   /** The note's first line (Zotero titles a note by it). */
   title?: string;
   /** The embedded image for the i-th closed ```svg or ```mermaid block, or null to keep it as code. */
   image?(i: number): { key: string; width: number; height: number } | null;
+  /** Resolved native positions, embedded so Zotero can reopen them without the chat plugin. */
+  citation?(href: string): NoteCitation | undefined;
 }
 
 /** Tags written as they are (their attributes are not). */
@@ -92,6 +95,8 @@ export function noteHtml(markdown: string, o: NoteHtmlOpts = {}): string {
       case "cite": {
         const href = a.href ?? ""; // markdown.ts let only http(s) and zotero: links through
         const inner = n.tag === "cite" ? esc(textOf(n)) : kids(n);
+        const citation = o.citation?.(href);
+        if (citation) return `<span class="highlight" data-annotation="${esc(encodeURIComponent(JSON.stringify(citation)))}">${inner}</span>`;
         return /^(?:https?|zotero):\/\//i.test(href) ? `<a href="${esc(href)}">${inner}</a>` : inner;
       }
       case "ol": return `<ol${a.start && /^\d{1,6}$/.test(a.start) ? ` start="${a.start}"` : ""}>${kids(n)}</ol>`;

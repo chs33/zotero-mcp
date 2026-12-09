@@ -1,4 +1,5 @@
 import type { BackendId, Catalog, ChatEvent, ChatScope } from "../types.ts";
+import { readerPosition, type ReaderPosition } from "../citation.ts";
 
 export const VERSION = 1;
 export type LibraryRef = { kind: "user" | "group"; id: string };
@@ -12,6 +13,7 @@ export interface RemoteZoteroContext {
   pageLabel?: string;
   selectedText?: string;
   imageAssetId?: string;
+  position?: ReaderPosition;
 }
 export interface Submission {
   clientId: string;
@@ -109,7 +111,7 @@ export function submission(value: unknown): Submission {
   if (!Array.isArray(o.context) || o.context.length > 100 || !Array.isArray(o.imageAssetIds) || o.imageAssetIds.length > 10) throw new ServiceError(400, "Invalid context/assets");
   const context = o.context.map(v => {
     const c = object(v);
-    fields(c, ["library", "itemKey", "attachmentKey", "collectionKey", "annotationKey", "pageIndex", "pageLabel", "selectedText", "imageAssetId"]);
+    fields(c, ["library", "itemKey", "attachmentKey", "collectionKey", "annotationKey", "pageIndex", "pageLabel", "selectedText", "imageAssetId", "position"]);
     const l = object(c.library);
     fields(l, ["kind", "id"]);
     if (l.kind !== "user" && l.kind !== "group") throw new ServiceError(400, "Invalid library kind");
@@ -119,6 +121,11 @@ export function submission(value: unknown): Submission {
     if (c.pageLabel !== undefined) string(c.pageLabel, 100);
     if (c.selectedText !== undefined) string(c.selectedText, 100_000);
     if (c.imageAssetId !== undefined) id(c.imageAssetId);
+    if (c.position !== undefined) {
+      const position = readerPosition(c.position);
+      if (!position) throw new ServiceError(400, "Invalid reader position");
+      c.position = position;
+    }
     return c as unknown as RemoteZoteroContext;
   });
   return { clientId, text, context, imageAssetIds: o.imageAssetIds.map(id) };

@@ -5,10 +5,11 @@
 // the note, and that Zotero's own note editor renders the image and the math. Snapshots are for a human to look at.
 async function main(ctx) {
   const { Zotero, win, IOUtils } = ctx;
+  await ctx.waitFor(() => typeof win.ZoteroPane.collectionsView?._requireSingleSelection === "function", "collections view initialized");
+  await Zotero.Libraries.userLibrary.waitForDataLoad("item");
   const out = {};
   const check = (cond, msg) => { if (!cond) throw new Error("FAILED: " + msg); };
   const injected = ctx.plugin.windows.get(win);
-  const host = ctx.plugin.panel().host;
 
   // a paper with its PDF, open in the reader
   const att = await Zotero.Attachments.importFromFile({ file: Zotero.File.pathToFile(ctx.env("ZMC_TEST_PDF")), libraryID: Zotero.Libraries.userLibraryID });
@@ -20,6 +21,8 @@ async function main(ctx) {
   await ctx.resize(1280, 900);
   await Zotero.Reader.open(att.id);
   await ctx.waitFor(() => Zotero.Reader._readers.find((r) => r.itemID === att.id && r._internalReader?._state?.primaryViewStats?.pagesCount), "reader");
+  // Start the conversation after opening the paper so Save as note uses its paper scope.
+  const host = ctx.plugin.panel().host;
 
   injected.show();
   const root = await ctx.waitFor(() => win.document.getElementById("zmc-root")?.shadowRoot?.querySelector("textarea") && win.document.getElementById("zmc-root").shadowRoot, "panel rendered");
@@ -47,7 +50,8 @@ async function main(ctx) {
   check(/^<div data-schema-version="9">/.test(html1), "math schema: " + html1.slice(0, 60));
   check(html1.includes('<span class="math">$1.50$</span>'), "inline math as the editor's math node");
   check(html1.includes('<span class="math">$\\displaystyle \\text{callback}'), "display math inside a sentence stays inline");
-  check(html1.includes(`<a href="zotero://open-pdf/library/items/${att.key}?page=3">Bertrand and Mullainathan 2004, p.3</a>`), "citation as a zotero:// link");
+  const citation = /data-annotation="([^"]+)"/.exec(html1);
+  check(citation && JSON.parse(decodeURIComponent(citation[1])).position.pageIndex === 2, "citation preserves a native page position");
   check(html1.includes('<a href="https://www.zotero.org">the Zotero site</a>') && !/javascript:/.test(html1), "web link kept, javascript: dropped");
   check(/<table>.*<th>Sample<\/th>.*<td>1\.22<\/td>.*<\/table>/.test(html1) && html1.includes("<pre>ratio = 9.65 / 6.45  # 1.50</pre>"), "table and code");
   check(embedded(note1).length === 0, "no drawing, no image");

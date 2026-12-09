@@ -2,6 +2,9 @@
 import type { ContextChip, ZoteroRef } from "../types.ts";
 import { CONTEXT_TAG } from "../agent/index.ts";
 import { repeatLine } from "../ui/economy.ts";
+import { uriFor } from "./open.ts";
+
+const format = (att: any) => ({ "application/pdf": "PDF", "application/epub+zip": "EPUB", "text/html": "HTML", "application/xhtml+xml": "HTML" })[att?.attachmentContentType as string] ?? "document";
 
 /** The block's own tag, opening or closing, however it is spelled. */
 const TAG = new RegExp(`<\\s*/?\\s*${CONTEXT_TAG}\\b(?:[^>\\n]{0,80}>)?`, "gi");
@@ -12,11 +15,11 @@ const quote = (s: string) => `"${s.replace(/\s+/g, " ").trim().slice(0, 1500)}"`
 function itemLine(ref: ZoteroRef): string {
   const item = ref.itemKey ? Zotero.Items.getByLibraryAndKey(ref.libraryID, ref.itemKey) : null;
   if (!item) return "";
-  const pdfs = (item.isRegularItem() ? item.getAttachments() : [])
+  const attachments = (item.isRegularItem() ? item.getAttachments() : [])
     .map((id: number) => Zotero.Items.get(id))
-    .filter((a: any) => a?.attachmentContentType === "application/pdf")
-    .map((a: any) => a.key);
-  return `"${item.getDisplayTitle()}" · item ${item.key}${pdfs.length ? ` · PDF attachment ${pdfs.join(", ")}` : ""}${libLabel(ref)}`;
+    .filter((a: any) => ["application/pdf", "application/epub+zip", "text/html", "application/xhtml+xml"].includes(a?.attachmentContentType))
+    .map((a: any) => `${format(a)} attachment ${a.key}`);
+  return `"${item.getDisplayTitle()}" · item ${item.key}${attachments.length ? ` · ${attachments.join(", ")}` : ""}${libLabel(ref)}`;
 }
 
 export function describeContext(chips: ContextChip[]): { text: string; images: { mime: string; data: string }[] } {
@@ -30,12 +33,13 @@ export function describeContext(chips: ContextChip[]): { text: string; images: {
         const att = c.ref.attachmentKey ? Zotero.Items.getByLibraryAndKey(c.ref.libraryID, c.ref.attachmentKey) : null;
         const parent = att?.parentItem;
         const title = (parent ?? att)?.getDisplayTitle() ?? c.label;
-        lines.push(`Reading in the Zotero reader: "${title}" · ${parent ? `item ${parent.key} · ` : ""}PDF attachment ${c.ref.attachmentKey}${c.ref.pageIndex != null ? ` · on ${page(c.ref)}` : ""}${libLabel(c.ref)}`);
+        lines.push(`Reading in the Zotero reader: "${title}" · ${parent ? `item ${parent.key} · ` : ""}${format(att)} attachment ${c.ref.attachmentKey}${c.ref.pageIndex != null ? ` · on ${page(c.ref)}` : ""}${libLabel(c.ref)}`);
         if (c.text) lines.push(c.text); // the PDF's annotation counts (context.ts indexLine), never their text
         break;
       }
       case "selection":
         focus.push(`- selected text${page(c.ref) ? ` (${page(c.ref)})` : ""}: ${quote(c.text ?? "")}`);
+        if (c.ref.position && c.ref.attachmentKey) focus.push(`  Citation target: ${uriFor(c.ref)}`);
         break;
       case "area":
         // an area annotation, or the whole page ("This page" in the + popup, no annotation)
@@ -49,6 +53,7 @@ export function describeContext(chips: ContextChip[]): { text: string; images: {
         // the agent reads Zotero's own type ("highlight"), not the chip's label in the user's language
         const type = (c.ref.annotationKey && Zotero.Items.getByLibraryAndKey(c.ref.libraryID, c.ref.annotationKey)?.annotationType) || c.label.split(" · ")[0];
         focus.push(`- ${type} annotation ${c.ref.annotationKey}${page(c.ref) ? ` (${page(c.ref)})` : ""}: ${quote(c.text ?? "")}`);
+        if (c.ref.attachmentKey && c.ref.annotationKey) focus.push(`  Citation target: ${uriFor(c.ref)}`);
         break;
       }
       case "paper": // metadata, or the full text's file: already worded (paper.ts)
