@@ -30,6 +30,8 @@ export interface Conversation {
   title: string;
   titleLocked?: boolean;
   nativeSessionId?: string;
+  /** Server brief last delivered successfully to the native session. */
+  briefHash?: string;
   createdAt: number;
   updatedAt: number;
   status: "idle" | "running" | "uncertain" | "resume_error";

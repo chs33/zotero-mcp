@@ -14,8 +14,8 @@ after(cleanupTemp);
 let counter = 0;
 const req = (operation: string, args: unknown, conversationId?: string) => ({ version: 1, requestId: `request-${++counter}`, operation, args, ...(conversationId ? { conversationId } : {}) });
 const input = (text: string) => ({ clientId: "mac-a", text, context: [], imageAssetIds: [] });
-function fixture(directory = tempDir("remote-service-"), resumeQualified = true) {
-  return new ConversationService({ directory, userLibraryId: "42", brief: "remote test",
+function fixture(directory = tempDir("remote-service-"), resumeQualified = true, brief = "remote test") {
+  return new ConversationService({ directory, userLibraryId: "42", brief,
     runtime: createRuntime({ spawner: hermeticSpawner({ MOCK_VARIANT: "codex" }), bridgeDir: fakeBridgeDir(), nodePath: process.execPath }),
     backends: [{ id: "codex", backend: "codex", label: "Codex", resumeQualified }],
   });
@@ -32,6 +32,28 @@ function history(s: ConversationService, c: string): Envelope[] {
     if (next.length < 500) return events;
   }
 }
+
+test("updated briefs reach existing native chats once, including legacy records", async t => {
+  const dir = tempDir("remote-brief-");
+  let s = fixture(dir); t.after(() => s.close());
+  const c = create(s);
+  const echo = async () => {
+    const after = history(s, c).at(-1)?.seq ?? 0;
+    assert.equal((await done(s, s.execute(req("submit", input("SCENARIO:echo"), c)))).state, "completed");
+    return history(s, c).filter(e => e.seq > after).flatMap(e => e.event.t === "text" ? [e.event.delta] : []).join("");
+  };
+  assert.match(await echo(), /remote test/);
+  const native = s.store.get(c).nativeSessionId;
+  assert.doesNotMatch(await echo(), /zotero-panel-brief/);
+  await s.close(); s = fixture(dir, true, "Use EPUB and HTML passage citations.");
+  assert.match(await echo(), /Use EPUB and HTML passage citations/);
+  assert.equal(s.store.get(c).nativeSessionId, native);
+  assert.doesNotMatch(await echo(), /zotero-panel-brief/);
+  await s.close(); s = fixture(dir, true, "Use EPUB and HTML passage citations.");
+  assert.doesNotMatch(await echo(), /zotero-panel-brief/, "unchanged brief stays delivered across restarts");
+  s.store.save({ ...s.store.get(c), briefHash: undefined });
+  assert.match(await echo(), /Use EPUB and HTML passage citations/, "pre-upgrade records refresh too");
+});
 
 test("paper scope survives service restart and another client; legacy chats stay library chats", async t => {
   const dir = tempDir("remote-scopes-");

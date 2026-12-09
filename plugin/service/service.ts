@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentRuntime, AgentSession, BackendId, Catalog, ChatEvent, StartOpts } from "../src/types.ts";
@@ -7,6 +7,7 @@ import { Assets } from "./assets.ts";
 import { Store } from "./store.ts";
 import { ServiceError, conversationScope, fields, id, object, string, submission } from "./protocol.ts";
 import { scopePrompt } from "../src/scope.ts";
+import { withBrief } from "../src/agent/brief.ts";
 import type { Command, Conversation, Submission } from "./protocol.ts";
 
 export interface BackendRegistration {
@@ -31,6 +32,7 @@ export class ConversationService {
   store: Store;
   assets: Assets;
   private opts: ServiceOptions;
+  private briefHash: string;
   private sessions = new Map<string, AgentSession>();
   private tasks = new Set<Promise<void>>();
   private closing = false;
@@ -38,6 +40,7 @@ export class ConversationService {
   private stops = new Map<string, Extract<ChatEvent, { t: "turn_end" }>["stop"]>();
   constructor(opts: ServiceOptions) {
     this.opts = opts;
+    this.briefHash = createHash("sha256").update(opts.brief).digest("hex");
     mkdirSync(opts.directory, { recursive: true, mode: 0o700 });
     this.store = new Store(join(opts.directory, "conversations.sqlite"));
     this.assets = new Assets(join(opts.directory, "assets"), this.store);
@@ -237,7 +240,11 @@ export class ConversationService {
     let prompted = false;
     try {
       this.store.update({ ...this.store.command(requestId), state: "running" });
-      const session = await this.session(this.store.get(id));
+      const conversation = this.store.get(id);
+      // Native resumes retain the old first-prompt brief. Refresh it once after an upgrade,
+      // including legacy records, without replaying history or creating a new native session.
+      const refreshBrief = !!conversation.nativeSessionId && conversation.briefHash !== this.briefHash;
+      const session = await this.session(conversation);
       if (this.closing || this.cancelled(id, requestId)) {
         this.store.append(id, { t: "turn_end", turn: `turn:${requestId}`, stop: "cancelled" });
       } else {
@@ -247,7 +254,11 @@ export class ConversationService {
         if (images.length && !session.supportsImages) throw new ServiceError(400, "Backend cannot accept images; submitted assets remain in history");
         const context = input.context.length ? `<zotero-context>\n${JSON.stringify(input.context)}\n</zotero-context>\n\n` : "";
         prompted = true;
-        await session.prompt({ text: scopePrompt(this.store.get(id).scope) + "\n\n" + context + input.text, ...(images.length ? { images } : {}) });
+        const text = scopePrompt(this.store.get(id).scope) + "\n\n" + context + input.text;
+        await session.prompt({ text: refreshBrief ? withBrief(this.opts.brief, text) : text, ...(images.length ? { images } : {}) });
+        if (this.stops.get(requestId) !== "error" && this.stops.get(requestId) !== "cancelled") {
+          this.store.save({ ...this.store.get(id), briefHash: this.briefHash });
+        }
       }
       this.finish(id, requestId, this.stops.get(requestId) === "error" ? "failed" : "completed");
     } catch (e) {

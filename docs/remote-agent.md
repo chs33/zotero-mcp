@@ -8,6 +8,8 @@ This is the first implementation slice of [the implementation plan](remote-agent
 
 ## Install on Ubuntu
 
+After updating the checkout, restart `zotero-agent.service` when conversations are idle; the running process keeps its loaded code and citation instructions until then. Install the rebuilt XPI on each client when client code changes. Existing remote chats receive updated agent instructions on their next message, preserving their native history. Previously generated links remain unchanged; ask the agent to regenerate citations to add passage targets.
+
 Use Node **24 or newer**, `npm`, `flock` (util-linux), a signed-in `codex`, and the existing `zotero-cli`/`zotero-mcp` installation. The service shares the plugin package and imports `src/agent/`; there is no second ACP implementation or Python tool rewrite.
 
 Check `node --version` before installing dependencies. If Node 24+ is not available, install it for your user with [nvm](https://github.com/nvm-sh/nvm#installing-and-updating). In Bash, run these commands without `sudo` (the first command installs nvm itself):
