@@ -4,6 +4,7 @@ import { RemoteClient, RemoteSession, savedConversation } from "../remote/client
 import type { HistoryPage } from "../remote/client.ts";
 import type { Conversation, Envelope, RemoteZoteroContext } from "../remote/protocol.ts";
 import { conversationScope } from "../remote/protocol.ts";
+import { contextRefLabel } from "./context.ts";
 
 export function remoteHost(local: PanelHost, win: any): PanelHost {
   const connection = local.getSettings().connection!;
@@ -96,7 +97,7 @@ export function displayEvent(envelope: Envelope) {
     if (!libraryID) return []; // The snapshot is retained server-side even when this library has not synced here.
     const { library: _library, selectedText, imageAssetId: _asset, ...ref } = c;
     return [{ id: `${envelope.eventId}-${i}`, kind: c.selectedText ? "selection" as const : "reader" as const,
-      label: `${c.attachmentKey ?? c.itemKey ?? c.collectionKey ?? "Zotero context"}${c.pageLabel ? ` · p.${c.pageLabel}` : c.pageIndex !== undefined ? ` · p.${c.pageIndex + 1}` : ""}`,
+      label: `${contextRefLabel({ libraryID, ...ref })}${c.pageLabel ? ` · p.${c.pageLabel}` : c.pageIndex !== undefined ? ` · p.${c.pageIndex + 1}` : ""}`,
       ref: { libraryID, ...ref }, ...(selectedText ? { text: selectedText } : {}) }];
   }) };
 }

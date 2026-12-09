@@ -1,7 +1,7 @@
 // PanelHost: what ui/ gets. This is the only place that knows both the UI's needs and Zotero's APIs.
 import type { AgentRuntime, BackendId, Catalog, ContextChip, PanelHost, Spawner } from "../types.ts";
 import { BACKENDS, CALLOUT_GUIDE, DRAWING_GUIDE, FORMAT_GUIDE, TOOL_SHEET, buildBrief, catalogOf, createRuntime, dirnameOf, isNative, prepareWorkspace, resumeCommand } from "../agent/index.ts";
-import { ContextTracker, stripBidi } from "./context.ts";
+import { ContextTracker, contextRefLabel, stripBidi } from "./context.ts";
 import { describeContext } from "./describe.ts";
 import { dropChips } from "./drop.ts";
 import { createDoctor, findCli } from "./doctor.ts";
@@ -90,7 +90,8 @@ export function createHost(opts: { id: string; version: string; win: any; dataDi
     ...sh.host,
     runtime,
     chatScope: (kind) => currentScope(win, context, kind),
-    contextForScope: (scope) => paperContext(scope, scopeLibraryID(scope.library), host.currentContext()),
+    contextForScope: (scope) => paperContext(scope, scopeLibraryID(scope.library), host.currentContext())
+      .map(c => c.kind === "reader" || c.kind === "item" ? { ...c, label: contextRefLabel(c.ref) } : c),
     currentContext() {
       const s = settings();
       if (!s.followFocus) return [];

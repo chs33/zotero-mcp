@@ -22,10 +22,10 @@ async function main(ctx) {
   await ctx.waitFor(() => reader._internalReader._state?.primaryViewStats?.pagesCount, "pdf loaded");
   await ctx.sleep(1000);
 
-  // 1. the reader chip, labelled like Zotero's own citations
+  // 1. the reader chip identifies the actual attachment
   check(chips()[0]?.kind === "reader", "reader chip first");
   out.label = chips()[0].label;
-  check(out.label === "Bell 2017", "label is 'Bell 2017', got " + out.label);
+  check(out.label === `${att.key} · ${att.getDisplayTitle()}`, "label identifies the attachment, got " + out.label);
   check(chips()[0].ref.pageIndex === 0, "page 0 at start");
 
   // 2. turning the page changes the chip's page

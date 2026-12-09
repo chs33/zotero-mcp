@@ -38,7 +38,7 @@ export interface ContextChip {
   /** `paper`: for the agent only, never shown (zotero/paper.ts): a paper's metadata, or where its full text's file is. */
   /** `image`: a picture the user pasted or dropped (ui/images.ts), not from Zotero. */
   kind: "item" | "reader" | "selection" | "area" | "annotation" | "collection" | "note" | "paper" | "image";
-  /** What the chip says: "Bell 2017", "Text Selection", "Selected Area · p.19". */
+  /** What the chip says: "ABCD1234 · Full Text PDF", "Text Selection", "Selected Area · p.19". */
   label: string;
   /** Added by the panel because the user's focus moved there; false = the user added it. */
   auto: boolean;

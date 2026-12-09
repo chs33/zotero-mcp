@@ -3,7 +3,7 @@
 //   zotero/annotation  JSON array of annotations, each with attachmentItemID added by the reader (reader.js)
 import type { ContextChip } from "../types.ts";
 import type { ContextTracker } from "./context.ts";
-import { annotationType, itemLabel, refOf } from "./context.ts";
+import { annotationType, contextItemLabel, refOf } from "./context.ts";
 import { t } from "../i18n.ts";
 
 const MAX = 10;
@@ -14,8 +14,7 @@ export async function dropChips(tracker: ContextTracker, data: DataTransfer): Pr
   for (const id of (data.getData("zotero/item") || "").split(",").map(Number).filter(Boolean).slice(0, MAX)) {
     const it = Zotero.Items.get(id);
     if (!it || it.isAnnotation?.() || it.isNote?.()) continue;
-    const shown = it.isAttachment() ? it.parentItem ?? it : it;
-    chips.push({ id: `item:${shown.key}`, kind: "item", label: itemLabel(shown), auto: false, pinned: true, ref: refOf(it) });
+    chips.push({ id: `item:${it.key}`, kind: "item", label: contextItemLabel(it), auto: false, pinned: true, ref: refOf(it) });
   }
 
   let dropped: any[] = [];

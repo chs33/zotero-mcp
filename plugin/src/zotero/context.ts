@@ -26,6 +26,25 @@ export function itemLabel(item: any): string {
   return title.length > 40 ? title.slice(0, 39) + "…" : title;
 }
 
+/** Identify the actual selected item, including child attachments and notes. Keep the full title for tooltips. */
+export function contextItemLabel(item: any): string {
+  const title = stripBidi((item.isNote?.() ? item.getNoteTitle() : item.getDisplayTitle()) || t("chip.untitled"));
+  return `${item.key} · ${title}`;
+}
+
+/** Resolve the attachment itself, never substitute its parent's title for a missing attachment. */
+export function contextRefLabel(ref: ZoteroRef): string {
+  const key = ref.attachmentKey ?? ref.itemKey;
+  if (key) {
+    const item = Zotero.Items.getByLibraryAndKey(ref.libraryID, key);
+    return item ? contextItemLabel(item) : key;
+  }
+  if (ref.collectionKey) {
+    return Zotero.Collections.getByLibraryAndKey(ref.libraryID, ref.collectionKey)?.name || ref.collectionKey;
+  }
+  return "Zotero context";
+}
+
 function pageRef(reader: any): Partial<ZoteroRef> {
   const st = viewStats(reader);
   return st ? { pageIndex: st.pageIndex, pageLabel: st.pageLabel } : {};
@@ -173,7 +192,7 @@ export class ContextTracker {
     const ref = { ...refOf(att), ...pageRef(reader) };
     const index = this.indexLine(att, ref.pageIndex, parent.key);
     const chips: ContextChip[] = [{
-      id: `reader:${att.key}`, kind: "reader", label: itemLabel(parent), auto: true, pinned: false, ref, ...(index ? { text: index } : {}),
+      id: `reader:${att.key}`, kind: "reader", label: contextItemLabel(att), auto: true, pinned: false, ref, ...(index ? { text: index } : {}),
     }];
     const sel = viewStats(reader)?.canCopy ? this.selectionChip(att) : null;
     if (sel) chips.push(sel);
@@ -278,7 +297,7 @@ export class ContextTracker {
     const items: any[] = win.ZoteroPane.getSelectedItems?.() ?? [];
     if (items.length) {
       return items.slice(0, 5).map((it) => ({
-        id: `item:${it.key}`, kind: "item" as const, label: itemLabel(it.isAttachment() ? it.parentItem ?? it : it), auto: true, pinned: false, ref: refOf(it),
+        id: `item:${it.key}`, kind: it.isNote?.() ? "note" as const : "item" as const, label: contextItemLabel(it), auto: true, pinned: false, ref: refOf(it),
       }));
     }
     const col = win.ZoteroPane.getSelectedCollections?.()?.[0];

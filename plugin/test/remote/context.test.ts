@@ -8,7 +8,7 @@ test("personal and group references round-trip across different local database I
   const globals = globalThis as unknown as { Zotero: unknown };
   const before = globals.Zotero;
   function device(user: number, group: number) {
-    globals.Zotero = { Libraries: { userLibraryID: user, get: (id: number) => id === group ? { groupID: 888 } : undefined }, Users: { getCurrentUserID: () => 42 }, Groups: { getLibraryIDFromGroupID: (id: number) => id === 888 ? group : undefined } };
+    globals.Zotero = { Libraries: { userLibraryID: user, get: (id: number) => id === group ? { groupID: 888 } : undefined }, Users: { getCurrentUserID: () => 42 }, Groups: { getLibraryIDFromGroupID: (id: number) => id === 888 ? group : undefined }, Items: { getByLibraryAndKey: () => undefined } };
   }
   try {
     device(1, 7);

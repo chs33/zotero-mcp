@@ -1,6 +1,6 @@
 // `@` mentions: items, collections, and the open reader's annotations that match what was typed.
 import type { ContextChip, ItemHit } from "../types.ts";
-import { annotationType, itemLabel, refOf } from "./context.ts";
+import { annotationType, contextItemLabel, refOf } from "./context.ts";
 import { t } from "../i18n.ts";
 
 const MAX_ITEMS = 8;
@@ -23,7 +23,7 @@ export async function search(win: any, query: string, activeAttachment: any | nu
     const ids: number[] = (await s.search()).slice(0, MAX_ITEMS - hits.length);
     const items = await Zotero.Items.getAsync(ids);
     await Zotero.Items.loadDataTypes(items, ["primaryData", "creators", "itemData"]);
-    for (const it of items) hits.push({ kind: "item", ref: refOf(it), title: itemLabel(it), subtitle: it.getDisplayTitle() });
+    for (const it of items) hits.push({ kind: "item", ref: refOf(it), title: contextItemLabel(it), subtitle: it.getDisplayTitle() });
   }
 
   if (q) {
