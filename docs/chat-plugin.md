@@ -1,5 +1,9 @@
 # Zotero Agent
 
+The December upstream integration and preserved fork behaviors are described
+in [Upstream integration](upstream-integration.md). Index migration remains a
+separate, pending operational step.
+
 Zotero Agent is an AI chat panel inside Zotero, on the right of the library and of every reader tab. It talks to your own AI agent (Claude Code, Codex, pi or OpenCode), tells it what you have open (the selected item, the page you are on, the text or area you selected), and lets it work your library through [`zotero-cli`](cli.md) and its skill. Answers cite papers with real `zotero://` links, so a click opens the PDF at that page.
 
 The agent is not restricted by the panel: it can search the web, run shell commands and read files, as it would in a terminal. Permission requests show up as cards in the chat, and a mode setting chooses between asking every time and allowing everything.

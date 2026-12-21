@@ -158,6 +158,8 @@ function makePdf(path) {
     "Assigning a professional destination would increase pay in both groups,",
     "but the causal effects are about the same size so that the gap is almost unchanged.",
     "Thus, the disparity in class destinations does not explain the pay disparity.",
+    ...(flag("long-pdf") ? Array.from({ length: 28 }, (_, i) =>
+      `Page ${n}, observation ${i + 1}: We compare outcomes across occupations and education levels.`) : []),
   ]);
   const objs = [];
   const add = (body) => { objs.push(body); return objs.length; };

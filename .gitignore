@@ -53,3 +53,5 @@ CLAUDE.md
 .claude/
 # Remote conversation service state (contains private transcripts and assets)
 plugin/remote-data/
+# Local upstream object cache, generated reviews and check logs
+.upstream-review/

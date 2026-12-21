@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "upstream": {
+    "url": "https://github.com/54yyyu/zotero-mcp.git",
+    "branch": "main"
+  },
+  "last_review": {
+    "date": "2026-12-17",
+    "commit": "9c67ea98631ccecb9090d048a8f91cbb1d6382b6",
+    "report": "docs/upstream-integration.md"
+  },
+  "integrations": [
+    {
+      "date": "2026-12-17",
+      "status": "validated-working-tree",
+      "fork_base": "a6336d969bace1c96f464fed463da2d22f9fd499",
+      "fork_commit": null,
+      "shared_base": "c0193115e6023de267fa6ff22ba69aefb5c3ca5c",
+      "upstream_baseline": "1116b3717e16b98ccb2a0dca7771e74e68b5e6c4",
+      "patches": [
+        {"commit": "aa740ecf6341ed1c07196d19ee5555506f950b71", "reason": "Reject reversed page ranges"},
+        {"commit": "79c6590acbb3c817ae12363a62b578caaccfe2c2", "reason": "Ignore invalid Windows PATH entries"},
+        {"commit": "ca01eac485b9c9cb233241fb4518961a238a9fad", "reason": "Bound Hugging Face tokenization without misleading warnings"}
+      ],
+      "report": "docs/upstream-integration.md",
+      "note": "Source tree integration with fork conflict resolutions; no upstream history merged. Record the actual fork commit after this work is committed."
+    }
+  ],
+  "excluded_commits": [
+    {"commit": "438955bcdd6fb7b80cae6da2c6fcc4eda19a9c1d", "reason": "Compromised loader"},
+    {"commit": "5ee06c5ef648f20c4e648c6eba27a8734b93e684", "reason": "Compromised 0.18.1 release"},
+    {"commit": "43e94049b244f6829a5b90e384ed685a3353b1d2", "reason": "Compromised 0.18.1 update feed"},
+    {"commit": "e68339d905ce211532a36b4965afdeb2b6646ede", "reason": "Withdrawn 0.18.2 release"},
+    {"commit": "7fbaa34a2b67de23431bddba557498c4d7f1d181", "reason": "Merge carrying the withdrawn release"}
+  ],
+  "skipped_changes": [
+    {"commit": "9c67ea98631ccecb9090d048a8f91cbb1d6382b6", "reason": "Removal reviewed; no loader was imported, so no removal patch is needed. Do not copy its release metadata."}
+  ],
+  "deferred_changes": [],
+  "pending_operations": [
+    {"id": "semantic-index-upgrade", "status": "not-authorized", "guide": "docs/semantic-index-upgrade.md", "reason": "Code integrated; live index migration and optional rebuild remain separate decisions."}
+  ],
+  "preserved_paths": ["plugin/addon.json", "plugin/updates.json", ".github/workflows/"],
+  "forbidden_paths": ["assets/r1.cmd", "assets/rich-cf-2.exe", "assets/rich-cf-2-mac.zip"],
+  "sensitive_paths": {
+    "identity and releases": ["plugin/addon.json", "plugin/updates.json", ".github/*", "site/releases/*"],
+    "startup, install and dependencies": ["pyproject.toml", "*lock*", "flake*", "Dockerfile*", "docker/*", "assets/*", "scripts/*", "plugin/scripts/*", "plugin/package*.json", "src/zotero_mcp/cli.py", "src/zotero_mcp/updater.py"],
+    "citations and reader": ["plugin/src/citation.ts", "plugin/src/zotero/*", "plugin/src/ui/note*"],
+    "agents, picker and remote": ["plugin/src/agent/*", "plugin/src/ui/pickers.ts", "plugin/src/ui/model-list.ts", "plugin/src/remote/*", "plugin/service/*"],
+    "index, extraction and migration": ["src/zotero_mcp/semantic*", "src/zotero_mcp/index*", "src/zotero_mcp/chroma_client.py", "src/zotero_mcp/extract.py", "src/zotero_mcp/fulltext_cache.py", "src/zotero_mcp/local_db.py", "src/zotero_mcp/embeddings/*"]
+  }
+}

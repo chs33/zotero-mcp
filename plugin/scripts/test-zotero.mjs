@@ -26,6 +26,7 @@ const suites = [
   ["refit", []], // a fixed zoom that the open panel would push out of the view becomes page-width
   ["cite", ["--mock-agent"]], // a quote link flashes the sentence in the reader
   ["cite-formats", []], // PDF, EPUB and HTML: chat passage -> saved native note -> same passage
+  ["cite-modes", ["--long-pdf"]], // enough text to scroll between physical pages in Reading Mode
   ["welcome", ["--mock-agent"]],
   ["agent", []], // the real bridge's handshake: no prompt, no tokens
   ["cli-install", ["--home", "home-fresh"]], // a machine with nothing: uv, then zotero-cli (stubbed downloads; ZMC_REAL_INSTALL=1 for real)

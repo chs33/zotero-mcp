@@ -16,8 +16,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // library itself would have been 5.5 MB. The xpi 322k -> 331k.)
 // Raised 2026-12-05 for the opt-in remote HTTP client/host and connection settings (~14 KB).
 // Raised 2026-12-08 for native EPUB/HTML passage resolution and note citation persistence (~7 KB).
+// Raised 2026-12-17 for the 0.18 picker, math fitting and executable lookup fixes:
+// measured panel.js 1,070,564 bytes; retain about 9 KB of headroom.
 // The startup-only plugin.js budget is unchanged; service/ is not shipped in either browser bundle.
-const BUDGET = { "plugin.js": 12_000, "panel.js": 1_070_000, "zotero-agent.xpi": 355_000 };
+const BUDGET = { "plugin.js": 12_000, "panel.js": 1_080_000, "zotero-agent.xpi": 355_000 };
 
 test("bundles stay within their size budget", () => {
   execFileSync("node", [join(root, "scripts", "build.mjs")], { cwd: root, stdio: "pipe" });

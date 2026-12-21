@@ -66,9 +66,13 @@ export async function openTarget(win: any, target: string | ZoteroRef): Promise<
   if (ref.attachmentKey) {
     const att = Zotero.Items.getByLibraryAndKey(ref.libraryID, ref.attachmentKey);
     if (!att) throw new Error(t("open.noAttachment"));
+    // Numeric citations are physical, 1-based pages: both PDF and Reading Mode
+    // support pageIndex. pageNumber resolves labels first, so using it for a
+    // number can jump to the wrong physical page in a PDF with printed labels.
+    // Non-numeric labels use pageNumber, which Reading Mode supports (#940).
     const location: Record<string, unknown> | undefined = ref.annotationKey ? { annotationID: ref.annotationKey }
       : ref.position ? { position: ref.position }
-      : ref.page ? (/^\d+$/.test(ref.page) ? { pageIndex: Number(ref.page) - 1 } : { pageLabel: ref.page }) : undefined;
+      : ref.page ? (/^\d+$/.test(ref.page) ? { pageIndex: Number(ref.page) - 1 } : { pageNumber: ref.page }) : undefined;
     if (!ref.quote || ref.position || ref.annotationKey) { await Zotero.Reader.open(att.id, location); return; }
     // A quote: an open reader just focuses (no page jump first), then flashes the words; never fails.
     const loaded = () => Zotero.Reader._readers.find((r: any) => r.itemID === att.id && !r._isTabClosed);

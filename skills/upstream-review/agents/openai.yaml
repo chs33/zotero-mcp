@@ -1,0 +1,4 @@
+interface:
+  display_name: "Upstream Review"
+  short_description: "Review upstream while preserving this Zotero fork"
+  default_prompt: "Use $upstream-review to review changes since the recorded checkpoint and recommend useful fixes without integrating them yet."
