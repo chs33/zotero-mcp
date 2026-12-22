@@ -122,7 +122,7 @@ describe("mermaid in markdown and notes", () => {
     assert.deepEqual(noteDiagrams(md), [{ src: "graph TD\nA-->B", lang: "mermaid" }, { src: "<svg><rect/></svg>", lang: "svg" }]);
     const html = noteHtml(md, { image: (i) => (i === 0 ? { key: "IMGKEY01", width: 300, height: 200 } : null) });
     assert.match(html, /<img data-attachment-key="IMGKEY01"/);
-    assert.match(html, /<pre>graph TD\nC--&gt;<\/pre>/, "the cut-off block stays code");
+    assert.match(html, /<pre>graph TD&#10;C--&gt;<\/pre>/, "the cut-off block stays code");
   });
 
   it("the palette it uses is the guide's", () => {

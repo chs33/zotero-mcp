@@ -40,10 +40,10 @@ need to survive beyond local generated output.
 
 On an integration request, use an isolated `codex/upstream-YYYY-MM-DD` branch
 and preferably a worktree based on the user's intended fork state. Check the
-working tree first. The December integration is currently recorded as
-`validated-working-tree`; do not start from HEAD and leave those uncommitted
-changes behind, auto-stash them, or reset them. Finish or deliberately carry
-forward that work before creating the next integration worktree.
+working tree and the latest ledger entry first. If an integration is still
+uncommitted, finish or deliberately carry forward that work before creating
+the next integration worktree. Do not leave those changes behind, auto-stash
+them, or reset them.
 
 Apply only reviewed source changes, preserving the guide's behaviors. Group
 patches and commits by feature; separate semantic-search changes from other

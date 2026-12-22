@@ -56,7 +56,6 @@ class Panel {
   private navigation = 0;
   private drafts = new Map<string, string>();
   private paperListScope: ChatScope | undefined;
-  private contextPaper: ChatScope | undefined;
   /** The chat's name at the top; click to rename. Drawn by build()/render(), rebuilt by relabel(). */
   private titleBtn!: HTMLButtonElement;
   /** The inline rename input while it is open; render() must leave it alone. */
@@ -94,7 +93,6 @@ class Panel {
     this.agentKey = this.readAgentKey();
     this.build();
 
-    this.contextPaper = this.selectedPaper();
     this.disposers.push(host.onContextChange(() => this.contextChanged()), host.onThemeChange(() => { this.app.dataset.theme = host.theme(); }),
       host.onSettingsChange(() => this.onOutsideSettings()));
     this.refreshChips();
@@ -359,17 +357,9 @@ class Panel {
   private contextChanged(): void {
     this.refreshChips();
     this.renderScope();
-    const selected = this.selectedPaper();
-    const changed = selected && (!this.contextPaper || !sameScope(selected, this.contextPaper));
-    this.contextPaper = selected;
-    // Follow item/reader navigation into the paper's list, keeping the open chat and its draft intact.
-    // Settings and onboarding stay open; page turns and selections in the same paper keep the chosen view.
-    if (changed && (this.view === "chat" || this.view === "history")) {
-      this.navigation++;
-      this.show("paper", undefined, false);
-      return;
-    }
+    // A selection change can refresh an open paper list, but never opens it.
     if (this.view !== "paper") return;
+    const selected = this.selectedPaper();
     const before = this.paperListScope;
     // Page/selection changes within the same paper must not reset search or keyboard focus.
     if (selected && before && sameScope(selected, before) && selected.label === before.label) return;

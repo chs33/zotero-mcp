@@ -132,21 +132,25 @@ await test("a paper anchor survives reader focus changes without duplicate chips
   await p.locator(".chip__pin").click(); // unpin
   assert.equal(await p.locator(".cchips .chip").count(), 1, "the conversation still belongs to the paper");
   await sim(p, () => window.__zmc.sim.setContext("item"));
-  await p.getByRole("button", { name: "Back to the chat", exact: true }).click();
+  assert.ok(await p.locator(".chat").isVisible(), "reselecting a paper keeps the chat open");
   await p.locator(".chip").hover();
   await p.locator(".chip__x").click();
   assert.equal(await p.locator(".cchips .chip").count(), 0);
   await sim(p, () => window.__zmc.sim.setContext("none"));
   await sim(p, () => window.__zmc.sim.setContext("item"));
-  await p.getByRole("button", { name: "Back to the chat", exact: true }).click();
   assert.equal(await p.locator(".cchips .chip").count(), 0, "removing the subject chip lasts for this chat");
   await p.getByRole("button", { name: "New chat", exact: true }).click();
   assert.equal(await p.locator(".cchips .chip").count(), 1, "a new chat restores the subject chip");
 });
 
-await test("selected area tile: thumbnail, click goes to the annotation, × on hover removes it", async (p) => {
+const startAreaChat = async (p) => {
   await sim(p, () => window.__zmc.sim.setContext("area"));
+  await p.getByRole("button", { name: "Paper chat", exact: true }).click();
   await p.locator(".hist__paper").getByRole("button", { name: "New chat", exact: true }).click();
+};
+
+await test("selected area tile: thumbnail, click goes to the annotation, × on hover removes it", async (p) => {
+  await startAreaChat(p);
   await p.waitForSelector(".thumb__img");
   assert.ok(await p.locator(".thumb__img").isVisible());
   const box = await p.locator(".thumb").boundingBox();
@@ -173,16 +177,14 @@ await test("selected area tile: thumbnail, click goes to the annotation, × on h
 });
 
 await test("a tile's x shows on hover and removes it before sending", async (p) => {
-  await sim(p, () => window.__zmc.sim.setContext("area"));
-  await p.locator(".hist__paper").getByRole("button", { name: "New chat", exact: true }).click();
+  await startAreaChat(p);
   await p.locator(".thumb").hover();
   await p.locator(".thumb__x").click();
   assert.equal(await p.locator(".thumb").count(), 0);
 });
 
 await test("an unchanged area and selection go once; later turns only name them", async (p) => {
-  await sim(p, () => window.__zmc.sim.setContext("area"));
-  await p.locator(".hist__paper").getByRole("button", { name: "New chat", exact: true }).click();
+  await startAreaChat(p);
   await p.waitForSelector(".thumb__img");
   for (const q of ["first", "second"]) { await send(p, q); await done(p); await p.waitForFunction((k) => window.__zmc.sim.prompts.length === k, q === "first" ? 1 : 2); }
   const [a, b] = await sim(p, () => window.__zmc.sim.prompts.map((x) => ({ text: x.text, images: x.images?.length ?? 0 })));

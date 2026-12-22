@@ -48,6 +48,7 @@ async function main(ctx) {
   check(note1.parentID === parent.id, "the note is a child of the paper");
   check(note1.getNoteTitle() === `SCENARIO:rich ATT=${att.key}`, "the question is the title: " + note1.getNoteTitle());
   check(/^<div data-schema-version="9">/.test(html1), "math schema: " + html1.slice(0, 60));
+  check(html1.includes("</h1>\n<h2>What the paper finds</h2>\n<p>"), "the saved title and section heading occupy separate lines for Better Notes");
   check(html1.includes('<span class="math">$1.50$</span>'), "inline math as the editor's math node");
   check(html1.includes('<span class="math">$\\displaystyle \\text{callback}'), "display math inside a sentence stays inline");
   const citation = /data-annotation="([^"]+)"/.exec(html1);

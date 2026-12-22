@@ -37,9 +37,24 @@ test("headings, lists, emphasis, code and links come out as the note editor's ow
   assert.match(html, /<p><strong>Bold<\/strong> and <em>it<\/em> and <del>gone<\/del> and <code>code<\/code>\.<\/p>/);
   assert.match(html, /<ol><li>one<\/li><li>two<\/li>/);
   assert.match(html, /<ul><li>a<\/li><li>b<\/li><\/ul>/);
-  assert.match(html, /<blockquote><p>quoted<\/p><\/blockquote><hr>/);
+  assert.match(html, /<blockquote><p>quoted<\/p><\/blockquote>\n<hr>/);
   assert.match(html, /<pre>zotero-cli search &quot;x&quot; &lt;y&gt;<\/pre>/, "code is escaped text");
   assert.match(html, /<a href="https:\/\/osf.io\/x">OSF<\/a>/);
+});
+
+test("Better Notes can read each heading and its block index from the saved HTML lines", () => {
+  const md = "Intro\ncontinued\n\n## **Results**\n\n- one\n- two\n\n~~~\na\n\nb\n~~~\n\n### Detail\n\nBody";
+  const lines = body(noteHtml(md, { title: "Question" })).split("\n");
+  assert.deepEqual(lines, [
+    "<h1>Question</h1>",
+    "<p>Intro&#10;continued</p>",
+    "<h2><strong>Results</strong></h2>",
+    "<ul><li>one</li><li>two</li></ul>",
+    "<pre>a&#10;&#10;b</pre>",
+    "<h3>Detail</h3>",
+    "<p>Body</p>",
+  ]);
+  assert.equal(body(noteHtml("Section\ncontinued\n---\n\nBody")), "<h2>Section&#10;continued</h2>\n<p>Body</p>");
 });
 
 test("citation chips become zotero:// links that stay clickable in the note", () => {
@@ -73,8 +88,8 @@ test("a title is the note's first line; diagrams are embedded images, or code wi
   assert.deepEqual(noteDiagrams(md), [{ src: svg, lang: "svg" }, { src: svg.replace("5", "6"), lang: "svg" }]);
   const html = noteHtml(md, { title: "  What is   the gap?\n", image: (i) => (i === 0 ? { key: "IMGKEY01", width: 450.4, height: 300 } : null) });
   assert.equal(leak(html), null);
-  assert.match(html, /^<div data-schema-version="8"><h1>What is the gap\?<\/h1><p>Intro<\/p>/);
-  assert.match(html, /<p><img data-attachment-key="IMGKEY01" width="450" height="300"><\/p><p>Middle<\/p>/);
+  assert.match(html, /^<div data-schema-version="8"><h1>What is the gap\?<\/h1>\n<p>Intro<\/p>/);
+  assert.match(html, /<p><img data-attachment-key="IMGKEY01" width="450" height="300"><\/p>\n<p>Middle<\/p>/);
   assert.match(html, /<pre>&lt;svg viewBox=&quot;0 0 10 10&quot;&gt;&lt;rect width=&quot;6&quot;/, "no image: the SVG source as code, escaped");
   // a fence cut off mid-drawing is not a drawing, so it takes no image slot
   assert.deepEqual(noteDiagrams("```svg\n<svg><rect/>"), []);

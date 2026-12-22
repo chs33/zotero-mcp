@@ -126,7 +126,9 @@ export function noteHtml(markdown: string, o: NoteHtmlOpts = {}): string {
     return kids(n, block); // tablewrap, our spans: their content only
   }
 
-  const body = tree.map((n) => node(n, true)).join("");
-  const title = o.title?.trim() ? `<h1>${esc(o.title.replace(/\s+/g, " ").trim())}</h1>` : "";
-  return `<div data-schema-version="${math ? 9 : 8}">${title}${body}</div>`;
+  // Better Notes uses each line as one editor block and the whole heading line as its outline label.
+  // Character references preserve newlines inside a block (including code) without adding outline lines.
+  const lines = tree.map((n) => node(n, true).replace(/\n/g, "&#10;"));
+  if (o.title?.trim()) lines.unshift(`<h1>${esc(o.title.replace(/\s+/g, " ").trim())}</h1>`);
+  return `<div data-schema-version="${math ? 9 : 8}">${lines.join("\n")}</div>`;
 }

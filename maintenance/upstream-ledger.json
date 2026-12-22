@@ -5,16 +5,17 @@
     "branch": "main"
   },
   "last_review": {
-    "date": "2026-12-17",
+    "date": "2026-12-21",
     "commit": "9c67ea98631ccecb9090d048a8f91cbb1d6382b6",
-    "report": "docs/upstream-integration.md"
+    "report": "docs/upstream-integration.md",
+    "note": "Fetched main at the unchanged December 17 checkpoint. No new commits or deferred patches to assess. The separate index upgrade remains pending."
   },
   "integrations": [
     {
       "date": "2026-12-17",
-      "status": "validated-working-tree",
+      "status": "committed",
       "fork_base": "a6336d969bace1c96f464fed463da2d22f9fd499",
-      "fork_commit": null,
+      "fork_commit": "c38a8915aba7f041fd8d4c15e612779c2ee869bb",
       "shared_base": "c0193115e6023de267fa6ff22ba69aefb5c3ca5c",
       "upstream_baseline": "1116b3717e16b98ccb2a0dca7771e74e68b5e6c4",
       "patches": [
@@ -23,7 +24,7 @@
         {"commit": "ca01eac485b9c9cb233241fb4518961a238a9fad", "reason": "Bound Hugging Face tokenization without misleading warnings"}
       ],
       "report": "docs/upstream-integration.md",
-      "note": "Source tree integration with fork conflict resolutions; no upstream history merged. Record the actual fork commit after this work is committed."
+      "note": "Source tree integration with fork conflict resolutions and no upstream history merged. Validated in the working tree December 17. On December 21 all three patches and their tests matched the committed files. The audit against fork_base flagged only a new blank line at EOF in tests/test_extraction_fingerprint.py:72."
     }
   ],
   "excluded_commits": [

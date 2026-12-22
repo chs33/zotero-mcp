@@ -56,6 +56,7 @@ try {
   assert.equal(await p.locator(".scope__subject").innerText(), "Paper B");
   assert.equal(await p.locator(".ubub__text").innerText(), "Other paper discussion");
   await p.evaluate(() => window.__zmc.sim.setContext("item"));
+  await openList(p);
   await p.locator(".hist__paper").getByRole("button", { name: "New chat", exact: true }).click();
   assert.equal(await p.locator(".scope__subject").innerText(), subject);
   assert.equal(await p.locator(".msg--user").count(), 0);
@@ -97,20 +98,26 @@ try {
     outside.focus();
   });
   await selectB(nav);
-  await nav.waitForSelector(".hrow__main");
-  assert.deepEqual(await titles(nav), ["Other paper discussion"], "a different item opens its Paper chat list from Library chat");
+  assert.ok(await nav.locator(".chat").isVisible(), "a different item keeps Library chat open");
   assert.equal(await nav.evaluate(() => document.activeElement.id), "zotero-selection");
-  await nav.getByRole("button", { name: "Back to the chat", exact: true }).click();
   assert.equal(await nav.locator(".cin").inputValue(), "Library draft");
   assert.equal(await nav.getByRole("button", { name: "Library chat", exact: true }).getAttribute("aria-pressed"), "true");
+  await nav.getByRole("button", { name: "History", exact: true }).click();
+  await nav.waitForSelector(".hrow__main");
+  await nav.getByRole("searchbox").fill("Other paper");
   await nav.evaluate(() => window.__zmc.sim.setContextChips([
     { id: "reader:BM2004AB", kind: "reader", label: "Paper A", auto: true, pinned: false, ref: { libraryID: 1, itemKey: "BM2004AB", attachmentKey: "ATT00001", pageIndex: 2 } },
   ]));
+  assert.ok(await nav.locator(".hist__scope").isVisible(), "a different reader keeps History open");
+  assert.equal(await nav.getByRole("searchbox").inputValue(), "Other paper");
+  assert.deepEqual(await titles(nav), ["Other paper discussion"]);
+  await nav.getByRole("button", { name: "Back to the chat", exact: true }).click();
+  await openList(nav);
   await nav.waitForSelector(".hrow__main");
-  assert.deepEqual(await titles(nav), ["Recent discussion", "First discussion"], "a different reader also opens Paper chat");
+  assert.deepEqual(await titles(nav), ["Recent discussion", "First discussion"], "Paper chat opens for the current reader on request");
   assert.deepEqual(nav.errors, []);
   await nav.context().close();
-  console.log("PASS item and reader navigation defaults to Paper chat and preserves Library chat drafts and keyboard focus");
+  console.log("PASS item and reader changes preserve Library chat, drafts, keyboard focus and History search");
 
   for (const width of [320, 420, 700]) for (const dark of [false, true]) {
     const p = await openPanel(browser, { width, dark, params: { nohistory: 1 } });
