@@ -9,6 +9,17 @@ export const CHAT_STYLES = `
 .zmc .jump:hover { border-color: var(--rule-strong); }
 
 
+/* ---------- quoted messages ---------- */
+.zmc .quote-popup { position: absolute; z-index: 6; box-shadow: var(--shadow); user-select: none; }
+.zmc .draft-quotes { display: grid; gap: var(--s1); max-height: 8rem; overflow-y: auto; }
+.zmc .chatquote { display: flex; align-items: flex-start; border-left: 2px solid var(--link); border-radius: var(--r0); background: var(--tint-hover); }
+.zmc .chatquote__source { flex: 1; min-width: 0; border: none; background: none; text-align: start; padding: var(--s1) var(--s2); color: var(--ink-muted); }
+.zmc .chatquote__by { display: flex; align-items: center; gap: var(--s1); color: var(--link); font-size: var(--fs-1); font-weight: 600; }
+.zmc .chatquote__by svg { width: 13px; height: 13px; }
+.zmc .chatquote__source:hover .chatquote__by { text-decoration: underline; }
+.zmc .chatquote__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-2); line-height: 1.4; }
+.zmc .ubub .chatquote { margin-bottom: var(--s2); }
+
 /* ---------- messages ---------- */
 .zmc .msg { min-width: 0; animation: zmc-rise 120ms ease; }
 .zmc :is(.md, .ubub__text, .thought__body, .sd__pre, .plan__t, .perm__what, .notice__body, .stopnote) {
@@ -27,6 +38,8 @@ export const CHAT_STYLES = `
 .zmc .parts { display: flex; flex-direction: column; gap: var(--s3); } .zmc .parts:empty { display: none; }
 .zmc .foot { margin-top: var(--s1); }
 .zmc .foot__row { display: flex; align-items: center; gap: var(--s2); min-height: var(--h-sm); }
+.zmc .branch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); font-size: var(--fs-2); }
+.zmc .branch-actions span { flex-basis: 100%; }
 .zmc .foot__fill { flex: 1; }
 .zmc .foot__acts { display: inline-flex; margin-right: calc(-1 * var(--s1)); }
 .zmc .foot__usage { font-size: var(--fs-1); color: var(--ink-muted); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--ease); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

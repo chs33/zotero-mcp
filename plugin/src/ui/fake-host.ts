@@ -1,5 +1,7 @@
 // A PanelHost with a scripted agent, so every state of the panel can be screenshotted and tested without
 // Zotero. The preview page and the Playwright scripts drive it through `host.sim`.
+import type { BranchRequest } from "../types.ts";
+import { branchPrefix, branchSession } from "../branch.ts";
 import { CATALOGS, bigPiCatalog, defaultSettings } from "./fake-catalog.ts";
 import { repeatLine } from "./economy.ts";
 import { t } from "../i18n.ts";
@@ -440,6 +442,13 @@ export class FakeHost implements PanelHost {
     cur.meta = session;
     cur.events.push(ev);
     this.store.set(session.id, cur);
+  }
+  async branchSession(id: string, request: BranchRequest) {
+    const source = this.store.get(id)!;
+    const meta = branchSession(source.meta, crypto.randomUUID(), request);
+    this.store.set(meta.id, { meta, events: branchPrefix(source.events, request) });
+    if (request.rewind) this.store.delete(id);
+    return meta;
   }
   async deleteSession(id: string) { this.store.delete(id); }
   async renameSession(id: string, title: string) {

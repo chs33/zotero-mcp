@@ -474,3 +474,78 @@ test("qualified registration still requires the live ACP loadSession capability"
   const rt = createRuntime({ spawner: hermeticSpawner({ MOCK_VARIANT: "codex", MOCK_LOAD_CAPABILITY: "0" }), bridgeDir: fakeBridgeDir(), nodePath: process.execPath });
   await assert.rejects(rt.start({ backend: "codex", cwd: tempDir(), brief: "", resumeSessionId: "mock-1", requireLoadSession: true }), /does not advertise/);
 });
+
+test("a remote branch preserves the prefix across pages and restarts, seeding a new session just once", async t => {
+  const dir = tempDir("remote-branch-");
+  let s = fixture(dir);
+  t.after(() => s.close());
+  const id = create(s);
+  s.store.transaction(() => {
+    for (let i = 0; i < 501; i++) s.store.append(id, { t: "notice", message: "old notice", level: "info" });
+  });
+  const first = await done(s, s.execute(req("submit", input("retained question"), id)));
+  const prefix = history(s, id);
+  const last = await done(s, s.execute(req("submit", input("discarded question"), id)));
+  const args = { turn: "turn:" + first.requestId, title: "Branch", lastUser: "user:" + last.requestId, rewind: false };
+  const command = req("branch", args, id);
+  const branch = s.execute(command);
+  assert.deepEqual(s.execute(command), branch);
+  const copy = branch.conversationId;
+  assert.notEqual(copy, id);
+  assert.equal(s.store.get(copy).nativeSessionId, undefined);
+  assert.equal(s.store.list().length, 2);
+  assert.deepEqual(history(s, copy).map(e => [e.event, e.submission]), prefix.map(e => [e.event, e.submission]));
+  assert.ok(history(s, copy).every(e => e.conversationId === copy));
+  await s.close();
+  s = fixture(dir);
+  const ask = async () => {
+    await done(s, s.execute(req("submit", input("SCENARIO:echo follow-up"), copy)));
+    const e = history(s, copy).map(row => row.event).findLast(e => e.t === "text")!;
+    return JSON.parse(e.delta).prompt;
+  };
+  const prompt = await ask();
+  assert.match(prompt, /retained question/);
+  assert.doesNotMatch(prompt, /discarded question|old notice/);
+  assert.equal(s.store.get(copy).branchThrough, undefined);
+  assert.doesNotMatch(await ask(), /retained question/);
+});
+
+test("remote rewind rejects stale and invalid selections, then deletes only the source via HTTP", async t => {
+  const s = fixture();
+  const gateway = await startTestGateway(s);
+  t.after(async () => { await gateway.close(); await s.close(); });
+  const local = { getSettings: () => withDefaults({ connection: { mode: "remote", url: gateway.url, backendId: "codex" } }) } as PanelHost;
+  const host = remoteHost(local, { fetch: gateway.authenticatedFetch, crypto, setTimeout, clearTimeout, Headers, AbortController });
+  const id = create(s);
+  const first = await done(s, s.execute(req("submit", input("keep"), id)));
+  const last = await done(s, s.execute(req("submit", input("omit"), id)));
+  const args = { turn: "turn:" + first.requestId, title: "Rewound", lastUser: "user:" + last.requestId, rewind: true };
+  await assert.rejects(host.branchSession(id, { ...args, lastUser: "user:" + first.requestId }), /changed/);
+  await assert.rejects(host.branchSession(id, { ...args, turn: "missing" }), /not found/);
+  assert.deepEqual(s.store.list().map(c => c.id), [id]);
+  const copy = await host.branchSession(id, args);
+  assert.notEqual(copy.id, id);
+  assert.deepEqual(s.store.list().map(c => c.id), [copy.id]);
+  assert.equal(s.store.get(copy.id).nativeSessionId, undefined);
+  assert.deepEqual((await host.loadEvents(copy.id)).filter(e => e.t === "user").map(e => e.text), ["keep"]);
+});
+
+test("remote chat quotes survive history and reach the agent separately from Zotero selections", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = create(s);
+  const first = await done(s, s.execute(req("submit", input("A previous message"), c)));
+  const quote = { messageId: "user:" + first.requestId, role: "user", text: "previous" };
+  const args = { ...input("SCENARIO:echo Why?"), quotes: [quote],
+    context: [{ library: { kind: "user", id: "42" }, selectedText: "from the PDF" }] };
+  assert.throws(() => submission({ ...args, quotes: [{ ...quote, role: "system" }] }), /Invalid quote/);
+  assert.throws(() => submission({ ...args, quotes: [{ ...quote, path: "a" }] }), /Unknown field/);
+  const after = history(s, c).at(-1)!.seq;
+  assert.equal((await done(s, s.execute(req("submit", args, c)))).state, "completed");
+  const events = history(s, c).filter(e => e.seq > after).map(e => e.event);
+  const sent = events.find(e => e.t === "user")!;
+  assert.equal(sent.text, args.text);
+  assert.deepEqual(sent.quotes, [quote]);
+  const prompt = JSON.parse(events.flatMap(e => e.t === "text" ? [e.delta] : []).join("")).prompt;
+  assert.match(prompt, /from the PDF.*<\/zotero-context>\n\nQuoted passages.*"text":"previous".*\n\nSCENARIO:echo Why\?$/s);
+  assert.ok(!prompt.includes(quote.messageId));
+});

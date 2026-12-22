@@ -180,6 +180,21 @@ downloads one.
 
 One small indicator says what the agent is doing: Thinking (in the thinking row, which you can open to read along), Searching your library (or the web), Reading page 7, Working, Writing the answer, or Waiting for your OK when a permission card needs you. A grid of dots in your accent colour moves in a different pattern for each. The line changes at most every 0.4 s, so it never flickers, and it is gone when the turn ends. With your system's "reduce motion" setting the dots stand still.
 
+## Quote part of a message
+
+Select text in your message or an agent’s answer and click **Quote**. The passage appears above the input box. You can add several passages, remove one with **×**, or click a quote to return to its original message. Type your follow-up and send it. The agent receives the selected text and who wrote it. Quotes stay with that question in History and on retry.
+
+In remote mode, update the conversation service along with the plugin before sending quotes.
+
+## Branch or rewind a chat
+
+When the agent is idle, click the fork icon under the last answer you want to keep. Both options include that answer and everything before it.
+
+- **Branch from here** opens a new chat and keeps the original in History.
+- **Rewind to here** asks for confirmation, saves the new chat, then deletes the original from History. In remote mode this affects every connected device.
+
+The new chat starts a fresh agent session. Your first follow-up includes the retained questions and answers as text, which counts toward the context limit. Attach any images or selections you still need. The panel does not replay tool calls or send old reasoning. Rewinding leaves the agent’s own session files and any changes it already made to notes, files or your library in place.
+
 ## Diagrams
 
 Ask the agent to draw something (a pipeline, a 2x2, a causal graph) and it answers with a figure in the chat. The agent writes plain SVG; the panel draws it in your theme's colours, so it follows light and dark mode and your accent colour. Hover a figure for its toolbar: show the SVG source, copy it as an image, or save it as PNG (on white, 1400 px wide) or SVG. Anything in a drawing that is not a shape or text, such as scripts, links or external images, is removed before it is shown. **Add to a note** uses the same conversation-based destination as **Save as note**, with the drawing embedded as an image.

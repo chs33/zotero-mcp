@@ -1,5 +1,7 @@
 // The composer: context chips, the textarea, `@` and `+` search, the `/` menu, the pickers, Send / Stop.
 // It owns the draft and the popups; the controller (index.ts) owns what a send does.
+import type { ChatQuote } from "../chat-quote.ts";
+import { quoteView } from "./quotes.ts";
 import type { BackendId, ContextChip, ItemHit, ZoteroRef } from "../types.ts";
 import { CHIP_ICON, append, env, errMessage, h, icon, isMac, setKids } from "./dom.ts";
 import { imageFiles } from "./images.ts";
@@ -20,6 +22,7 @@ export interface ComposerOpts {
   chipFor(hit: ItemHit): Promise<ContextChip>;
   open(target: string | ZoteroRef): void;
   onSend(text: string): void;
+  jumpTo(id: string): void;
   onStop(): void;
   onAddChip(chip: ContextChip): void;
   onRemoveChip(chip: ContextChip): void;
@@ -54,6 +57,8 @@ const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 export class Composer {
   readonly el: HTMLElement;
   readonly ta: HTMLTextAreaElement;
+  private quotesEl = h("div.draft-quotes", { hidden: true });
+  private quotes: ChatQuote[] = [];
   private chipsEl = h("div.cchips", { hidden: true });
   private sendBtn: HTMLButtonElement;
   private plusBtn: HTMLButtonElement;
@@ -98,7 +103,7 @@ export class Composer {
       h("button.chip__btn", { type: "button", "aria-label": t("common.dismiss"), title: t("common.dismiss"), onclick: () => { this.noteDismissed = true; this.longNote.hidden = true; } }, icon("close")));
 
     const b = this.pickers.buttons;
-    append(this.el, [this.pop.el, this.longNote, this.chipsEl, this.ta,
+    append(this.el, [this.pop.el, this.longNote, this.chipsEl, this.quotesEl, this.ta,
       h("div.ctools", null, this.plusBtn, b.model, h("span.ctools__fill"), this.ring.el, b.mode, this.sendBtn)]);
     this.wireDrop();
     env.doc.addEventListener("pointerdown", this.outside, true);
@@ -140,7 +145,31 @@ export class Composer {
   focus(): void { this.ta.focus(); }
   setText(t: string): void { this.ta.value = t; this.autosize(); this.syncSend(); if (!t.startsWith("/")) this.slash.close(); }
 
-  clearDraft(): void { this.setText(""); }
+  get draft() { return { text: this.ta.value, quotes: this.quotes }; }
+
+  setDraft(draft?: { text: string; quotes: ChatQuote[] }): void {
+    this.setText(draft?.text ?? "");
+    this.setQuotes(draft?.quotes ?? []);
+  }
+
+  clearDraft(): void { this.setDraft(); }
+
+  addQuote(q: ChatQuote): void {
+    if (!this.quotes.some(old => old.messageId === q.messageId && old.text === q.text)) {
+      this.setQuotes([...this.quotes, q]);
+      this.quotesEl.scrollTop = this.quotesEl.scrollHeight;
+    }
+    this.focus();
+  }
+
+  setQuotes(quotes: ChatQuote[]): void {
+    this.quotes = quotes;
+    this.quotesEl.hidden = !quotes.length;
+    setKids(this.quotesEl, quotes.map(q => quoteView(q, () => this.opts.jumpTo(q.messageId), () => {
+      this.setQuotes(this.quotes.filter(old => old !== q));
+      this.focus();
+    })));
+  }
 
   /** How full the agent's context is: the ring whenever the backend says (hidden when it does not), a new-chat suggestion from FULL_AT. */
   setContextFill(fill: Fill | null): void {

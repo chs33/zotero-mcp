@@ -39,7 +39,7 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
         const session = new RemoteSession(client, c, page?.cursor ?? 0, displayEvent);
         return { session, saved: savedConversation(c) };
       },
-      async submit(session, text, chips) {
+      async submit(session, text, chips, quotes) {
         const context: RemoteZoteroContext[] = [];
         const imageAssetIds: string[] = [];
         // Always send the full snapshot, independent of device-local context delta caches.
@@ -49,7 +49,7 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
           if (chip.kind === "image") continue;
           context.push(portableContext(chip, imageAssetId));
         }
-        await (session as RemoteSession).submit({ clientId, text, context, imageAssetIds });
+        await (session as RemoteSession).submit({ clientId, text, context, imageAssetIds, ...(quotes?.length ? { quotes } : {}) });
       },
     },
     async sessions() {
@@ -59,6 +59,11 @@ export function remoteHost(local: PanelHost, win: any): PanelHost {
     },
     async loadEvents(id) { const page = await client.readAll(id); loaded.set(id, page); return page.events.map(displayEvent); },
     appendEvent: async () => {}, // server events must never be echoed into local storage
+    async branchSession(id, request) {
+      const cmd = await client.wait(await client.command("branch", request, id));
+      if (request.rewind) loaded.delete(id);
+      return savedConversation(await client.request<Conversation>(`/conversations/${cmd.result}`));
+    },
     async deleteSession(id) {
       await client.wait(await client.command("delete", {}, id));
       loaded.delete(id);

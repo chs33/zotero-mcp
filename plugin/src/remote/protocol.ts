@@ -1,3 +1,4 @@
+import type { ChatQuote } from "../chat-quote.ts";
 import type { BackendId, Catalog, ChatEvent, ChatScope } from "../types.ts";
 import { readerPosition, type ReaderPosition } from "../citation.ts";
 
@@ -18,6 +19,7 @@ export interface RemoteZoteroContext {
 export interface Submission {
   clientId: string;
   text: string;
+  quotes?: ChatQuote[];
   context: RemoteZoteroContext[];
   imageAssetIds: string[];
 }
@@ -30,6 +32,8 @@ export interface Conversation {
   title: string;
   titleLocked?: boolean;
   nativeSessionId?: string;
+  /** Pending until a prompt has carried the copied history to the new session. */
+  branchThrough?: string;
   /** Server brief last delivered successfully to the native session. */
   briefHash?: string;
   createdAt: number;
@@ -107,10 +111,20 @@ export function conversationScope(value: unknown): ChatScope {
 }
 export function submission(value: unknown): Submission {
   const o = object(value);
-  fields(o, ["clientId", "text", "context", "imageAssetIds"]);
+  fields(o, ["clientId", "text", "context", "imageAssetIds", "quotes"]);
   const clientId = id(o.clientId);
   const text = string(o.text, 100_000);
   if (!Array.isArray(o.context) || o.context.length > 100 || !Array.isArray(o.imageAssetIds) || o.imageAssetIds.length > 10) throw new ServiceError(400, "Invalid context/assets");
+  let quotes: ChatQuote[] | undefined;
+  if (o.quotes !== undefined) {
+    if (!Array.isArray(o.quotes) || o.quotes.length > 100) throw new ServiceError(400, "Invalid chat quotes");
+    quotes = o.quotes.map((v): ChatQuote => {
+      const q = object(v);
+      fields(q, ["messageId", "role", "text"]);
+      if (q.role !== "user" && q.role !== "assistant") throw new ServiceError(400, "Invalid quote role");
+      return { messageId: string(q.messageId), role: q.role, text: string(q.text, 100_000) };
+    });
+  }
   const context = o.context.map(v => {
     const c = object(v);
     fields(c, ["library", "itemKey", "attachmentKey", "collectionKey", "annotationKey", "pageIndex", "pageLabel", "selectedText", "imageAssetId", "position"]);
@@ -130,7 +144,7 @@ export function submission(value: unknown): Submission {
     }
     return c as unknown as RemoteZoteroContext;
   });
-  return { clientId, text, context, imageAssetIds: o.imageAssetIds.map(id) };
+  return { clientId, text, ...(quotes?.length ? { quotes } : {}), context, imageAssetIds: o.imageAssetIds.map(id) };
 }
 /** Canonical JSON for request-ID payload conflict detection, including nested context. */
 export function canonical(value: unknown): string {

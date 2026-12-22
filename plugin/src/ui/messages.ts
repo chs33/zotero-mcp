@@ -1,6 +1,8 @@
 // The transcript's DOM. `Feed.update(state)` walks the messages, and only a message whose object changed
 // (applyEvent keeps untouched ones identical) is patched; inside it only the blocks that changed.
 // A streamed token therefore costs one MdView.set on the last block, whatever the length of the chat.
+import { quotePopup, quoteView } from "./quotes.ts";
+import type { ChatQuote } from "../chat-quote.ts";
 import type { ChipSummary } from "../types.ts";
 import type { AssistantMessage, Message, NoticeMessage, TranscriptState, UserMessage } from "./transcript.ts";
 import { answerText, textsOf } from "./transcript.ts";
@@ -21,7 +23,7 @@ import type { Key } from "../i18n.ts";
 
 export type { MsgActions };
 
-interface PatchFlags { live: boolean; canRetry: boolean; showThinking: boolean; expandTools: boolean; showUsage: boolean }
+interface PatchFlags { live: boolean; idle: boolean; canRetry: boolean; showThinking: boolean; expandTools: boolean; showUsage: boolean }
 
 // ───────────────────────────── the working line ─────────────────────────────
 
@@ -45,13 +47,15 @@ class AssistantView {
   private parts = h("div.parts");
   private foot = h("div.foot", { hidden: true });
   private segs: SegView[] = [];
+  private branchButton?: HTMLButtonElement;
+  private branchMenu: "closed" | "open" | "confirm" = "closed";
   private sourcesOpen = false;
   private sourcesFor: AssistantMessage | null = null;
   private sources: CitedSource[] = [];
   private note: NoteState | null = null;
   private saving = false;
   private msg!: AssistantMessage;
-  private flags: PatchFlags = { live: false, canRetry: false, showThinking: true, expandTools: false, showUsage: false };
+  private flags: PatchFlags = { live: false, idle: false, canRetry: false, showThinking: true, expandTools: false, showUsage: false };
 
   /** A thought is streaming and shown: its row carries the indicator (parts.ts thoughtSeg), so the working line hides. */
   get thinkingInRow(): boolean { return this.flags.live && this.flags.showThinking && this.msg.blocks.at(-1)?.type === "thought"; }
@@ -69,7 +73,16 @@ class AssistantView {
     const sameMsg = this.msg === msg;
     const f = this.flags;
     const sameOpts = f.showThinking === flags.showThinking && f.expandTools === flags.expandTools && f.showUsage === flags.showUsage;
-    if (sameMsg && sameOpts && f.live === flags.live && f.canRetry === flags.canRetry) return;
+    // A send only disables the older answers' branch buttons. Avoid rebuilding every footer.
+    if (sameMsg && sameOpts && f.live === flags.live && f.canRetry === flags.canRetry) {
+      if (f.idle === flags.idle) return;
+      if (this.branchMenu === "closed" && this.branchButton) {
+        this.branchButton.disabled = !flags.idle;
+        this.flags = flags;
+        return;
+      }
+    }
+    if (!flags.idle) this.branchMenu = "closed";
     this.msg = msg; this.flags = flags;
     this.el.dataset.state = msg.done ? msg.stop ?? "end_turn" : "running";
     const ctx: Ctx = { msg, live: flags.live && !msg.done, expandTools: flags.expandTools, actions: this.actions, announce: this.announce };
@@ -116,6 +129,29 @@ class AssistantView {
     const retryBtn = f.canRetry
       ? h("button.iconbtn.iconbtn--sm", { type: "button", "aria-label": t("common.tryAgain"), title: t("common.tryAgain"), onclick: () => this.actions.retry(msg.id) }, icon("retry"))
       : null;
+    const menu = this.branchMenu;
+    const show = (state: "closed" | "open" | "confirm") => {
+      this.branchMenu = state;
+      this.paintFoot(msg, this.flags);
+      this.foot.querySelector<HTMLElement>(state === "closed" ? ".foot__branch" : ".branch-actions button")?.focus();
+    };
+    const branchBtn = h("button.iconbtn.iconbtn--sm.foot__branch", {
+      type: "button", title: t("answer.branchMenu"), "aria-label": t("answer.branchMenu"),
+      "aria-expanded": String(menu !== "closed"), disabled: !f.idle,
+      onclick: () => show(menu === "closed" ? "open" : "closed"),
+    }, icon("branch"));
+    this.branchButton = branchBtn as HTMLButtonElement;
+    const actions = menu === "closed" ? null : h("div.branch-actions", {
+      role: "group", "aria-label": t("answer.branchMenu"),
+      onkeydown: (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); show("closed"); } },
+    }, menu === "open" ? [
+      h("button.btn.btn--sm", { type: "button", onclick: () => this.actions.branch(msg.id, false) }, t("answer.branch")),
+      h("button.btn.btn--sm", { type: "button", onclick: () => show("confirm") }, t("answer.rewind")),
+    ] : [
+      h("span", { role: "alert" }, t(this.actions.remote ? "history.deleteRemote" : "history.deleteThis"), " ", t("answer.rewindAsk")),
+      h("button.btn.btn--sm", { type: "button", onclick: () => show("closed") }, t("common.cancel")),
+      h("button.btn.btn--sm.btn--danger", { type: "button", onclick: () => this.actions.branch(msg.id, true) }, t("answer.rewind")),
+    ]);
     const u = msg.usage;
     // Tokens and cost are off by default: a running price under every answer makes people hesitate to ask.
     const usage = f.showUsage && u && (u.inputTokens || u.outputTokens || u.costUsd)
@@ -137,7 +173,8 @@ class AssistantView {
     this.foot.className = `foot${this.sourcesOpen ? " foot--open" : ""}`;
     setKids(this.foot,
       note ? h(`div.stopnote.stopnote--${msg.stop}`, null, icon(msg.stop === "cancelled" ? "stop" : "warn"), note) : null,
-      h("div.foot__row", null, srcBtn, h("span.foot__fill"), usage ? h("span.foot__usage", null, usage) : null, h("span.foot__acts", null, copyBtn, noteBtn, explainBtn, retryBtn)),
+      h("div.foot__row", null, srcBtn, h("span.foot__fill"), usage ? h("span.foot__usage", null, usage) : null, h("span.foot__acts", null, copyBtn, noteBtn, explainBtn, retryBtn, branchBtn)),
+      actions,
       this.note ? noteLine(this.note, (uri) => this.actions.open(uri)) : null,
       list);
   }
@@ -160,9 +197,9 @@ function chipRow(chips: ChipSummary[], actions: MsgActions): HTMLElement {
       h("span.chip__i", null, icon(CHIP_ICON[c.kind] ?? "item")), h("span.chip__t", null, c.label))));
 }
 
-function userView(m: UserMessage, actions: MsgActions): HTMLElement {
-  return h("div.msg.msg--user", null,
-    h("div.ubub", null, m.chips.length ? chipRow(m.chips, actions) : null, h("p.ubub__text", null, m.text)));
+function userView(m: UserMessage, actions: MsgActions, jump: (id: string) => void): HTMLElement {
+  return h("div.msg.msg--user", { dataset: { messageId: m.id } },
+    h("div.ubub", null, m.quotes?.map(q => quoteView(q, () => jump(q.messageId))), m.chips.length ? chipRow(m.chips, actions) : null, h("p.ubub__text", null, m.text)));
 }
 
 function noticeView(m: NoticeMessage, actions: MsgActions): HTMLElement {
@@ -196,13 +233,16 @@ export class Feed {
 
   private actions: MsgActions;
 
-  constructor(actions: MsgActions) {
+  private popup: ReturnType<typeof quotePopup>;
+
+  constructor(actions: MsgActions, attach: (q: ChatQuote) => void) {
     this.actions = actions;
     this.inner = h("div.feed__inner");
     this.scroller = h("div.feed", { tabindex: "0", role: "log", "aria-label": t("feed.label"), "aria-live": "off" }, this.inner);
     this.jump = h("button.jump", { type: "button", hidden: true, "aria-label": t("feed.jump"), title: t("feed.jumpTip"), onclick: () => this.toBottom(true) }, icon("down"));
     this.live = h("div.sr", { role: "status", "aria-live": "polite" });
     this.el = h("div.feedwrap", null, this.scroller, this.jump, this.live);
+    this.popup = quotePopup(this.el, this.scroller, attach);
     this.scroller.addEventListener("scroll", () => this.take(scrolled(this.follow, this.scroller)));
     // The scroll event comes a frame late, and a token rendered in that gap would snap a reader back down. Intent to read
     // upward (wheel up, PageUp, Home, arrow up, a finger dragging down) lets go of the bottom at once; only coming back
@@ -238,6 +278,18 @@ export class Feed {
       if (has && this.empty.parentNode === this.inner) this.empty.remove();
     }
     this.inner.classList.toggle("feed__inner--empty", !has && !!this.empty);
+  }
+
+  dispose(): void { this.popup.dispose(); }
+
+  jumpTo(id: string): void {
+    const el = this.views.get(id)?.el;
+    if (!el) return;
+    this.take(intentUp(this.follow, this.scroller));
+    el.scrollIntoView({ block: el.offsetHeight > this.scroller.clientHeight ? "start" : "center" });
+    if (!env.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      el.animate?.([{ backgroundColor: "var(--tint-hover)" }, { backgroundColor: "transparent" }], 1400);
+    }
   }
 
   announce(s: string): void { this.live.textContent = s; }
@@ -300,7 +352,7 @@ export class Feed {
         this.views.set(m.id, v);
         this.inner.insertBefore(v.el, this.line.el.parentNode === this.inner ? this.line.el : null);
       }
-      if (v.asst && m.role === "assistant") v.asst.patch(m, { live: state.running === m.id, canRetry: canRetry && i === lastAsst && m.done, ...this.opts });
+      if (v.asst && m.role === "assistant") v.asst.patch(m, { live: state.running === m.id, idle: canRetry, canRetry: canRetry && i === lastAsst && m.done, ...this.opts });
       else if (v.msg !== m) {
         const fresh = this.create(m).el;
         v.el.replaceWith(fresh);
@@ -317,12 +369,14 @@ export class Feed {
   private create(m: Message): { msg: Message; el: HTMLElement; asst?: AssistantView } {
     if (m.role === "assistant") {
       const asst = new AssistantView(this.actions, (s) => this.announce(s));
+      asst.el.dataset.messageId = m.id;
       return { msg: m, el: asst.el, asst };
     }
-    return { msg: m, el: m.role === "user" ? userView(m, this.actions) : noticeView(m, this.actions) };
+    return { msg: m, el: m.role === "user" ? userView(m, this.actions, id => this.jumpTo(id)) : noticeView(m, this.actions) };
   }
 
   private reset(): void {
+    this.popup.hide();
     this.views.clear();
     for (const k of [...this.inner.children]) if (k !== this.empty) k.remove();
     this.line.el.remove();

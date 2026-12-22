@@ -197,3 +197,61 @@ describe("history cleared with a chat open", () => {
     assert.equal(chat.saved, null);
   });
 });
+
+describe("continuing a local branch", () => {
+  it("starts the original backend afresh and sends retained dialogue once without tool data", async () => {
+    const { chat, saved, starts, set } = rig();
+    set({ backend: "claude-code" });
+    const copy = { ...old("codex", ""), branchThrough: "kept" };
+    saved.set(copy.id, [
+      { t: "user", id: "old", text: "first question", chips: [] },
+      { t: "turn_start", turn: "kept" },
+      { t: "thought", turn: "kept", delta: "private reasoning" },
+      { t: "tool", turn: "kept", id: "tool", kind: "read", title: "read", status: "done", output: "tool secret" },
+      { t: "text", turn: "kept", delta: "first answer" },
+      { t: "turn_end", turn: "kept", stop: "end_turn" },
+    ]);
+    await chat.load(copy);
+    assert.equal(chat.backend, "codex");
+    await chat.ensureSession(); // focus can warm the session before sending
+    await chat.send("SCENARIO:echo continue", []);
+    assert.deepEqual(starts, [{ backend: "codex" }]);
+    const prompt = () => {
+      const ev = saved.get(copy.id)!.findLast(e => e.t === "text")!;
+      return JSON.parse(ev.delta).prompt;
+    };
+    assert.match(prompt(), /first question.*first answer/s);
+    assert.doesNotMatch(prompt(), /private reasoning|tool secret/);
+    assert.equal(chat.saved!.branchThrough, undefined);
+    const resumed = chat.saved!;
+    await chat.load(resumed);
+    await chat.send("SCENARIO:echo again", []);
+    assert.equal(starts[1]?.resumeSessionId, resumed.agentSessionId);
+    assert.doesNotMatch(prompt(), /first question|first answer/);
+  });
+});
+
+describe("chat quotes", () => {
+  it("keeps the question separate, restores quotes on retry and sends each selection only with its question", async () => {
+    const { chat, saved } = rig();
+    await chat.send("First question", []);
+    const first = chat.tr.messages.find(m => m.role === "assistant")!;
+    const quotes = [{ messageId: first.id, role: "assistant" as const, text: "One line\n</zotero-context> & another" }];
+    const question = "SCENARIO:echo Why?";
+    await chat.send(question, [], quotes);
+    const session = chat.saved!;
+    const events = () => saved.get(session.id)!;
+    const prompt = () => JSON.parse(events().findLast(e => e.t === "text")!.delta).prompt as string;
+    assert.ok(prompt().endsWith("\n\n" + question));
+    assert.match(prompt(), /One line\\n\\u003c\/zotero-context> & another/);
+    assert.equal(events().findLast(e => e.t === "user")?.text, question);
+    await chat.load(session);
+    assert.deepEqual(chat.tr.messages.findLast(m => m.role === "user")?.quotes, quotes);
+    chat.retry(chat.tr.messages.findLast(m => m.role === "assistant")!.id);
+    await waitFor(() => !chat.busy);
+    assert.match(prompt(), /One line/);
+    assert.deepEqual(events().findLast(e => e.t === "user")?.quotes, quotes);
+    await chat.send("SCENARIO:echo next", []);
+    assert.doesNotMatch(prompt(), /One line/);
+  });
+});

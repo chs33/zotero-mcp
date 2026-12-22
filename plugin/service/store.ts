@@ -56,6 +56,20 @@ export class Store {
     this.get(c);
     return this.db.prepare("SELECT json FROM events WHERE conversation=? AND seq>? ORDER BY seq LIMIT 500").all(c, after).map(r => JSON.parse(r.json as string));
   }
+  /** Iterate past the HTTP page limit without loading the whole log at once. */
+  *prefix(id: string, turn: string): Generator<Envelope> {
+    const rows = this.db.prepare("SELECT json FROM events WHERE conversation=? ORDER BY seq");
+    for (const row of rows.iterate(id)) {
+      const envelope: Envelope = JSON.parse(row.json as string);
+      yield envelope;
+      if (envelope.event.t === "turn_end" && envelope.event.turn === turn) return;
+    }
+    throw new ServiceError(409, "Saved turn not found");
+  }
+  lastUser(id: string): string | undefined {
+    const row = this.db.prepare("SELECT json_extract(json,'$.event.id') AS id FROM events WHERE conversation=? AND json_extract(json,'$.event.t')='user' ORDER BY seq DESC LIMIT 1").get(id);
+    return row?.id as string | undefined;
+  }
   existing(requestId: string, payload: unknown): Command | undefined {
     const row = this.db.prepare("SELECT * FROM commands WHERE id=?").get(requestId);
     if (!row) return;
@@ -69,7 +83,9 @@ export class Store {
     return JSON.parse(row.json as string);
   }
   accept(command: Command, payload: unknown): void {
-    this.db.prepare("INSERT INTO commands VALUES (?,?,?)").run(command.requestId, canonical(payload), JSON.stringify(command));
+    // A rewind receipt outlives the original conversation. Keep only a digest of the supplied title.
+    const fingerprint = canonical(payload);
+    this.db.prepare("INSERT INTO commands VALUES (?,?,?)").run(command.requestId, command.operation === "branch" ? this.digest(fingerprint) : fingerprint, JSON.stringify(command));
   }
   update(command: Command): void {
     this.db.prepare("UPDATE commands SET json=? WHERE id=?").run(JSON.stringify(command), command.requestId);

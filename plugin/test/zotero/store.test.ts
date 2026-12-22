@@ -141,3 +141,53 @@ describe("clear history", () => {
     assert.deepEqual((await store.sessions()).map((s) => s.id), ["c"]);
   });
 });
+
+describe("branch and rewind", () => {
+  const request = { turn: "one", title: "New path", rewind: false, lastUser: "u2" };
+  const log: ChatEvent[] = [
+    firstMessage, { t: "turn_start", turn: "one" }, { t: "text", turn: "one", delta: "kept" },
+    { t: "turn_end", turn: "one", stop: "end_turn" },
+    { t: "user", id: "u2", text: "later", chips: [] }, { t: "turn_start", turn: "two" },
+    { t: "turn_end", turn: "two", stop: "end_turn" },
+  ];
+  it("queues behind pending writes, copies through the answer, and rewinds only the selected chat", async () => {
+    const store = createStore("/chats/branch");
+    for (const ev of log) void store.appendEvent(session("a", "Original"), ev);
+    const copy = await store.branchSession("a", request, "b");
+    assert.equal(copy.agentSessionId, "");
+    assert.equal(copy.branchThrough, "one");
+    assert.equal(copy.cwd, "/w");
+    assert.deepEqual(await store.loadEvents(copy.id), log.slice(0, 4));
+    assert.deepEqual(await store.loadEvents("a"), log);
+    await store.branchSession("a", { ...request, rewind: true }, "c");
+    await store.appendEvent(session("a", "Late title"), { t: "session_title", title: "Late title" });
+    assert.deepEqual((await store.sessions()).map(s => s.id).sort(), ["b", "c"]);
+    assert.deepEqual(await store.loadEvents("a"), []);
+    assert.deepEqual(await store.loadEvents("c"), log.slice(0, 4));
+  });
+  it("keeps the original on a stale view, missing answer, or failed index commit", async () => {
+    const store = createStore("/chats/rollback");
+    for (const ev of log) await store.appendEvent(session("a", "Original"), ev);
+    const rewind = { ...request, rewind: true };
+    await assert.rejects(store.branchSession("a", { ...rewind, lastUser: "u1" }, "b"), /changed/);
+    await assert.rejects(store.branchSession("a", { ...rewind, turn: "missing" }, "b"), /incomplete/);
+    const io = (globalThis as any).IOUtils;
+    const write = io.writeUTF8;
+    io.writeUTF8 = async (path: string, ...args: unknown[]) => {
+      if (path.endsWith("index.json")) throw new Error("disk full");
+      return write(path, ...args);
+    };
+    try { await assert.rejects(store.branchSession("a", rewind, "b"), /disk full/); }
+    finally { io.writeUTF8 = write; }
+    assert.deepEqual(await store.loadEvents("a"), log);
+    assert.deepEqual(await store.loadEvents("b"), []);
+    assert.deepEqual((await store.sessions()).map(s => s.id), ["a"]);
+    const remove = io.remove;
+    io.remove = async () => { throw new Error("file in use"); };
+    try { await assert.rejects(store.branchSession("a", rewind, "b"), /file in use/); }
+    finally { io.remove = remove; }
+    assert.deepEqual((await store.sessions()).map(s => s.id).sort(), ["a", "b"]);
+    assert.deepEqual(await store.loadEvents("a"), log);
+    assert.deepEqual(await store.loadEvents("b"), log.slice(0, 4));
+  });
+});

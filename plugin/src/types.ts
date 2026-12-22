@@ -7,6 +7,7 @@
 // Only erasable TypeScript (no enum, no parameter properties, no namespaces): node runs these files
 // directly in tests and esbuild bundles them for Gecko. Relative imports carry the `.ts` extension.
 
+import type { ChatQuote } from "./chat-quote.ts";
 import type { ReaderPosition } from "./citation.ts";
 
 // ───────────────────────────── Zotero references ─────────────────────────────
@@ -88,7 +89,7 @@ export interface Usage {
  * list of them, replayed through the same function. Events that carry an `id` are upserts.
  */
 export type ChatEvent =
-  | { t: "user"; id: string; text: string; chips: ChipSummary[] }
+  | { t: "user"; id: string; text: string; chips: ChipSummary[]; quotes?: ChatQuote[] }
   | { t: "turn_start"; turn: string }
   | { t: "thought"; turn: string; delta: string }
   | { t: "text"; turn: string; delta: string }
@@ -384,6 +385,14 @@ export interface Appearance {
   density: "compact" | "comfortable";
 }
 
+export interface BranchRequest {
+  turn: string;
+  title: string;
+  rewind: boolean;
+  /** Reject a destructive rewind if another client sent a message since this view was rendered. */
+  lastUser: string;
+}
+
 export interface SavedSession {
   id: string;
   /** Missing on existing conversations: library chat. Never infer from transcript chips. */
@@ -398,6 +407,8 @@ export interface SavedSession {
   cwd: string;
   /** The bridge's session id, for session/load. */
   agentSessionId: string;
+  /** Include this prefix with the first prompt in a fresh native session. */
+  branchThrough?: string;
   updatedAt: number;
 }
 
@@ -415,7 +426,7 @@ export interface PanelHost {
   /** Remote history is server-owned; no optimistic writes or local resume fallback. */
   remote?: {
     start(id?: string, scope?: ChatScope): Promise<{ session: AgentSession; saved: SavedSession }>;
-    submit(session: AgentSession, text: string, chips: ContextChip[]): Promise<void>;
+    submit(session: AgentSession, text: string, chips: ContextChip[], quotes?: ChatQuote[]): Promise<void>;
   };
   runtime: AgentRuntime;
   skills: SkillHost;
@@ -451,6 +462,7 @@ export interface PanelHost {
   sessions(): Promise<SavedSession[]>;
   loadEvents(sessionId: string): Promise<ChatEvent[]>;
   appendEvent(session: SavedSession, ev: ChatEvent): Promise<void>;
+  branchSession(sessionId: string, request: BranchRequest): Promise<SavedSession>;
   deleteSession(sessionId: string): Promise<void>;
   /** A user rename: sets the title and locks it against every automatic source. */
   renameSession(sessionId: string, title: string): Promise<void>;

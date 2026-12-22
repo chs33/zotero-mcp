@@ -126,6 +126,7 @@ export function createHost(opts: { id: string; version: string; win: any; dataDi
     sessions: () => store.sessions(),
     loadEvents: (id) => store.loadEvents(id),
     appendEvent: (s, ev) => store.appendEvent(s, ev),
+    branchSession: (id, request) => store.branchSession(id, request, win.crypto.randomUUID()),
     deleteSession: (id) => store.deleteSession(id),
     renameSession: (id, title) => store.renameSession(id, title),
     paperTitle(chips: ContextChip[]): string | null {

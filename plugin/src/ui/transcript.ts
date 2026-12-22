@@ -1,6 +1,7 @@
 // The transcript as data. `applyEvent` is a pure fold: (state, event) -> state, never mutating its input.
 // Live streaming and replaying a saved list are the same thing, so a resumed chat looks exactly like it
 // did. Unchanged messages keep their object identity, which is how the view patches only what moved.
+import type { ChatQuote } from "../chat-quote.ts";
 import type { ChatEvent, ChipSummary, PermissionOption, ToolKind, ToolStatus, Usage } from "../types.ts";
 
 export type PlanEntry = { content: string; status: "pending" | "in_progress" | "completed" };
@@ -14,7 +15,7 @@ export type Block =
 
 export type Stop = "end_turn" | "cancelled" | "max_tokens" | "refusal" | "error";
 
-export interface UserMessage { role: "user"; id: string; text: string; chips: ChipSummary[] }
+export interface UserMessage { role: "user"; id: string; text: string; chips: ChipSummary[]; quotes?: ChatQuote[] }
 export interface AssistantMessage { role: "assistant"; id: string; blocks: Block[]; done: boolean; stop?: Stop; usage?: Usage }
 export interface NoticeMessage { role: "notice"; id: string; level: "info" | "warn" | "error"; message: string; hint?: string; compacted?: boolean; context?: { used: number; size: number } }
 export type Message = UserMessage | AssistantMessage | NoticeMessage;
@@ -63,7 +64,7 @@ export function applyEvent(state: TranscriptState, ev: ChatEvent): TranscriptSta
   switch (ev.t) {
     case "user": {
       const i = state.messages.findIndex((m) => m.role === "user" && m.id === ev.id);
-      const msg: UserMessage = { role: "user", id: ev.id, text: ev.text, chips: ev.chips };
+      const msg: UserMessage = { role: "user", id: ev.id, text: ev.text, chips: ev.chips, ...(ev.quotes ? { quotes: ev.quotes } : {}) };
       return i < 0 ? { ...state, messages: [...state.messages, msg] } : { ...state, messages: replaceAt(state.messages, i, msg) };
     }
     case "turn_start":

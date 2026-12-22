@@ -55,7 +55,7 @@ class Panel {
   private displayedScope?: ChatScope;
   private switchingScope = false;
   private navigation = 0;
-  private drafts = new Map<string, string>();
+  private drafts = new Map<string, Composer["draft"]>();
   private paperListScope: ChatScope | undefined;
   /** The chat's name at the top; click to rename. Drawn by build()/render(), rebuilt by relabel(). */
   private titleBtn!: HTMLButtonElement;
@@ -119,6 +119,8 @@ class Panel {
     this.feed = new Feed({
       open: (t) => void this.open(t),
       copy: (t) => void copyText(t),
+      branch: (id, rewind) => void this.branch(id, rewind),
+      remote: !!host.remote,
       retry: (id) => this.chat.retry(id),
       answer: (turn, pid, oid) => this.chat.answerPermission(turn, pid, oid),
       checkSetup: () => this.show("status"),
@@ -132,8 +134,9 @@ class Panel {
         return host.saveNote({ ...await answerNote(answerText(m), promptFor(this.chat.tr, id)?.text), scope });
       },
       explain: () => this.send(t("answer.explainPrompt"), false), // the last answer again, the way a good teacher would start
-    });
+    }, q => this.composer.addQuote(q));
     this.composer = new Composer({
+      jumpTo: id => this.feed.jumpTo(id),
       search: (q) => host.search(q),
       chipFor: (hit) => host.chipFor(hit),
       open: (t) => void this.open(t),
@@ -195,13 +198,14 @@ class Panel {
 
   /** The interface language changed: everything is drawn again in it. The chat, its session, the chips and the draft stay. */
   private relabel(): void {
-    const draft = this.composer.ta.value;
+    const draft = this.composer.draft;
     const view = this.view;
+    this.feed.dispose();
     this.composer.dispose();
     clear(this.root);
     this.emptyShown = null;
     this.build();
-    this.composer.setText(draft);
+    this.composer.setDraft(draft);
     this.refreshChips();
     this.applyBehavior();
     this.render();
@@ -320,12 +324,28 @@ class Panel {
    */
   private onCleared(): void {
     if (!this.chat.saved) return;
+    this.composer.setQuotes([]);
     this.chat.forget();
     void this.chat.reset();
     this.chips.clearAll();
     this.feed.clear();
     this.refreshChips();
     this.render();
+  }
+
+  private async branch(id: string, rewind: boolean): Promise<void> {
+    const nav = this.navigation;
+    const original = this.chat.saved?.id;
+    try {
+      const next = await this.chat.branch(id, rewind);
+      if (!next || nav !== this.navigation) return;
+      if (rewind) this.drafts.set(next.id, this.composer.draft);
+      await this.openSaved(next);
+      if (rewind && original) this.drafts.delete(original);
+      this.composer.focus();
+    } catch (e) {
+      if (nav === this.navigation) this.warn(t("common.failed", { error: errMessage(e) }));
+    }
   }
 
   private async openSaved(s: Parameters<Chat["load"]>[0]): Promise<void> {
@@ -337,7 +357,12 @@ class Panel {
     this.chips.clearAll();
     this.composer.clearDraft();
     await this.chat.load(s);
-    this.composer.setText(this.drafts.get(this.draftKey()) ?? "");
+    const draft = this.drafts.get(this.draftKey());
+    // Rewinding keeps the draft, but a quote may point into the discarded part.
+    if (draft) {
+      const ids = new Set(this.chat.tr.messages.map(m => m.id));
+      this.composer.setDraft({ ...draft, quotes: draft.quotes.filter(q => ids.has(q.messageId)) });
+    }
     this.refreshChips();
     this.show("chat");
     this.render();
@@ -349,7 +374,7 @@ class Panel {
     return this.chat.saved?.id ?? JSON.stringify([s.kind, s.library, s.kind === "paper" ? s.itemKey : ""]);
   }
 
-  private rememberDraft(): void { this.drafts.set(this.draftKey(), this.composer.ta.value); }
+  private rememberDraft(): void { this.drafts.set(this.draftKey(), this.composer.draft); }
 
   private selectedPaper(): ChatScope | undefined {
     const scope = this.host.chatScope("paper");
@@ -392,7 +417,7 @@ class Panel {
       if (saved) await this.openSaved(saved);
       else {
         await this.newChat(scope);
-        this.composer.setText(this.drafts.get(this.draftKey()) ?? "");
+        this.composer.setDraft(this.drafts.get(this.draftKey()));
       }
     } catch (e) { this.warn(t("scope.failed", { error: errMessage(e) })); }
     finally { this.switchingScope = false; this.renderScope(); }
@@ -576,10 +601,11 @@ class Panel {
     if (this.health.blockReason()) { this.show("status"); return; }
     if (this.chat.busy || this.switchingScope) return;
     const used = this.chips.current();
+    const quotes = fromDraft ? this.composer.draft.quotes : undefined;
     if (fromDraft) this.composer.clearDraft();
     this.chips.clearAdded();
     this.refreshChips();
-    void this.chat.send(text, used);
+    void this.chat.send(text, used, quotes);
     this.render();
     // Off: a reader asking from higher up keeps their place — and the follow state machine (follow.ts) keeps
     // holding it while the answer streams, since they already let go by scrolling up.
@@ -652,6 +678,7 @@ class Panel {
   private dispose(): void {
     void this.chat.dispose();
     for (const d of this.disposers.splice(0)) { try { d(); } catch { /* ignore */ } }
+    this.feed.dispose();
     this.composer.dispose();
     this.pendingRender = false;
     clear(this.root);

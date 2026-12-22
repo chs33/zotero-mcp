@@ -382,6 +382,97 @@ await test("history: resume, continue, delete; new chat clears", async (p) => {
 
 const ended = (p, n) => p.waitForFunction((k) => window.__zmc.shadow.querySelectorAll(`.msg--assistant[data-state="end_turn"]`).length >= k, n, { timeout: 8000 });
 
+await test("chat quotes keep the draft, send only selected text and link back after reload", async (p) => {
+  await send(p, "compare these outcomes");
+  await ended(p, 1);
+  await p.locator(".cin").fill("Why?");
+  const select = async (locator, length) => {
+    await locator.scrollIntoViewIfNeeded();
+    const { x, y, right } = await locator.evaluate((el, n) => {
+      const range = document.createRange();
+      const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+      range.setStart(node, 0);
+      range.setEnd(node, Math.min(n, node.length));
+      const rect = range.getClientRects()[0];
+      return { x: rect.left + 1, y: rect.top + rect.height / 2, right: rect.right - 1 };
+    }, length);
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(right, y, { steps: 6 });
+    await p.mouse.up();
+    await p.locator(".quote-popup").click({ timeout: 2500 });
+  };
+  const user = p.locator(".ubub__text").first();
+  const assistant = p.locator(".msg--assistant .md p").first();
+  const draft = p.locator(".draft-quotes .chatquote__text");
+  await select(user, 7);
+  assert.equal(await draft.innerText(), "compare");
+  assert.equal(await p.locator(".cin").inputValue(), "Why?");
+  assert.ok(await p.locator(".cin").evaluate(el => el.matches(":focus")));
+  await p.locator(".chatquote__remove").click();
+  assert.equal(await draft.count(), 0);
+  await select(assistant, 14);
+  const selected = await draft.textContent();
+  assert.ok(selected.length && selected.length <= 14);
+  await select(user, 7);
+  assert.deepEqual(await draft.allTextContents(), [selected, "compare"]);
+  assert.deepEqual(await sim(p, OVERFLOW), []);
+  await p.locator(".cin").press("Enter");
+  await ended(p, 2);
+  const prompt = await sim(p, () => window.__zmc.sim.prompts.at(-1).text);
+  assert.ok(prompt.includes(JSON.stringify([{ role: "assistant", text: selected }, { role: "user", text: "compare" }])));
+  assert.ok(prompt.endsWith("\n\nWhy?"));
+  assert.doesNotMatch(prompt, /compare these outcomes/);
+  assert.equal(await draft.count(), 0);
+  await select(user, 7);
+  await p.locator('button[aria-label="New chat"]').click();
+  assert.equal(await draft.count(), 0);
+  await p.locator('button[aria-label="History"]').click();
+  await p.locator(".hrow__main").first().click();
+  await ended(p, 2);
+  assert.equal(await draft.innerText(), "compare");
+  assert.deepEqual(await p.locator(".ubub .chatquote__text").allTextContents(), [selected, "compare"]);
+  await p.locator(".ubub .chatquote__source").last().click();
+  assert.ok(await user.evaluate(el => el.getBoundingClientRect().top >= el.closest(".feed").getBoundingClientRect().top));
+  assert.deepEqual(await sim(p, OVERFLOW), []);
+}, { width: 340 });
+
+await test("branch keeps the original, rewind confirms and replaces only the open chat", async (p) => {
+  const sessions = () => sim(p, async () => (await window.__zmc.host.sessions()).map(s => s.id));
+  const ids = await sessions();
+  await send(p, "first question");
+  await ended(p, 1);
+  await send(p, "discarded topic");
+  await ended(p, 2);
+  const original = (await sessions()).find(id => !ids.includes(id));
+  const menu = p.locator(".foot__branch").first();
+  await menu.click();
+  await p.getByText("Branch from here", { exact: true }).click();
+  await p.waitForFunction(() => window.__zmc.shadow.querySelector(".hd__title")?.textContent.startsWith("Branch of"));
+  assert.deepEqual(await p.locator(".ubub__text").allTextContents(), ["first question"]);
+  const before = await sessions();
+  assert.ok(before.includes(original));
+  assert.equal(before.length, ids.length + 2);
+  await send(p, "new direction");
+  await ended(p, 2);
+  const prompt = await sim(p, () => window.__zmc.host.sim.prompts.at(-1).text);
+  assert.match(prompt, /first question/);
+  assert.doesNotMatch(prompt, /discarded topic/);
+  await menu.click();
+  await p.getByText("Rewind to here", { exact: true }).click();
+  await p.locator(".branch-actions").getByText("Cancel").click();
+  assert.deepEqual(await sessions(), before);
+  await menu.click();
+  await p.getByText("Rewind to here", { exact: true }).click();
+  await p.locator(".branch-actions .btn--danger").click();
+  await p.waitForFunction(() => window.__zmc.shadow.querySelectorAll(".msg--assistant").length === 1);
+  const after = await sessions();
+  assert.ok(after.includes(original));
+  assert.equal(after.length, before.length);
+  assert.equal(after.filter(id => !before.includes(id)).length, 1);
+  assert.deepEqual(await sim(p, OVERFLOW), []);
+}, { width: 340 });
+
 await test("chat title: the paper names the chat; the header edit saves on Enter, cancels on Esc, blank does nothing", async (p) => {
   await send(p, "what is the callback gap?"); // the default context is the open reader: the paper's title names the chat
   await ended(p, 1);

@@ -5,7 +5,8 @@
 // file and moved into place, and a list that cannot be read is set aside, never written over. It is rewritten when a
 // chat's entry says something new (a new chat, its title, its agent session) and when a message is sent or a turn ends
 // (the "last used" time the history sorts by), not for every event of a streaming answer.
-import type { ChatEvent, SavedSession } from "../types.ts";
+import { branchPrefix, branchSession } from "../branch.ts";
+import type { BranchRequest, ChatEvent, SavedSession } from "../types.ts";
 import { cleanTitle, genericAgentTitle } from "../chat-title.ts";
 
 export function createStore(dir: string) {
@@ -19,6 +20,8 @@ export function createStore(dir: string) {
   };
   /** Each chat's entry as this store last wrote it (without the time): an event that changes none of it leaves the index alone. */
   const written = new Map<string, string>();
+  // A late session_title can queue behind a rewind while the old agent is closing.
+  const rewound = new Set<string>();
   const entryOf = (s: SavedSession) => JSON.stringify({ ...s, updatedAt: 0 });
 
   async function readIndex(): Promise<SavedSession[]> {
@@ -76,6 +79,7 @@ export function createStore(dir: string) {
     },
 
     appendEvent: (session: SavedSession, ev: ChatEvent) => serial(async () => {
+      if (rewound.has(session.id)) return;
       await append(file(session.id), JSON.stringify(ev) + "\n");
       const entry = entryOf(session);
       if (ev.t !== "user" && ev.t !== "turn_end" && written.get(session.id) === entry) return;
@@ -90,6 +94,37 @@ export function createStore(dir: string) {
     clearAll: () => serial(async () => {
       written.clear();
       await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
+    }),
+
+    branchSession: (id: string, request: BranchRequest, newId: string) => serial(async () => {
+      const all = await readIndex();
+      const source = all.find(s => s.id === id);
+      if (!source) throw new Error("Chat not found");
+      // A partial read is unsafe here, even though the history viewer tolerates damaged lines.
+      const raw = await IOUtils.readUTF8(file(id));
+      const events = raw.split("\n").filter(Boolean).map((line: string) => JSON.parse(line) as ChatEvent);
+      const prefix = branchPrefix(events, request);
+      const next = branchSession(source, newId, request);
+      const path = file(next.id);
+      await IOUtils.writeUTF8(path, prefix.map(e => JSON.stringify(e) + "\n").join(""), { tmpPath: path + ".tmp" });
+      try {
+        await writeIndex([...all.filter(s => !request.rewind || s.id !== id), next]);
+      } catch (error) {
+        await IOUtils.remove(path, { ignoreAbsent: true }).catch(() => {});
+        throw error;
+      }
+      if (request.rewind) {
+        try {
+          await IOUtils.remove(file(id), { ignoreAbsent: true });
+        } catch (error) {
+          // Deletion failed. Keep both chats accessible, including the one still open.
+          await writeIndex([...all, next]);
+          throw error;
+        }
+        rewound.add(id);
+        written.delete(id);
+      }
+      return next;
     }),
 
     deleteSession: (id: string) => serial(async () => {

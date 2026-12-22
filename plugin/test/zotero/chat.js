@@ -44,9 +44,22 @@ async function main(ctx) {
   check(/zotero-cli search foo|Terminal|Bash/.test(text()), "tool step shown: " + text().slice(0, 400));
   await ctx.snapshot("chat-2-tool");
 
+  // The transcript lives in a shadow root inside Zotero's chrome document.
+  const prose = $$(".msg--assistant .md p").at(-1);
+  const range = win.document.createRange();
+  range.selectNodeContents(prose);
+  const selection = win.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  prose.dispatchEvent(new win.MouseEvent("mouseup", { bubbles: true }));
+  check(!$(".quote-popup").hidden, "Gecko offers Quote for selected assistant prose");
+  $(".quote-popup").click();
+  check($(".draft-quotes .chatquote__text")?.textContent === prose.textContent.trim(), "quoted passage in composer");
+
   // 3. permission card, answered
   await say("SCENARIO:permit please");
   await ctx.waitFor(() => /Allow/.test(text()) && /Reject|Deny/.test(text()), "permission card");
+  check($(".ubub .chatquote__text")?.textContent === prose.textContent.trim(), "quote sent with follow-up");
   await ctx.snapshot("chat-3-permission");
   clickText(/^Allow( once)?$/);
   await idle();

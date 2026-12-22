@@ -2,6 +2,8 @@
 // renders `tr` whenever `onChange` fires.
 import type { AgentSession, BackendId, ChatEvent, ChatScope, ContextChip, PanelHost, PanelSettings, SavedSession } from "../types.ts";
 import { scopeOf, scopePrompt } from "../scope.ts";
+import { quoteContext, type ChatQuote } from "../chat-quote.ts";
+import { branchContext } from "../branch.ts";
 import { openingTopic } from "../chat-title.ts";
 import { cleanTitle, clip, errMessage, nextId } from "./dom.ts";
 import { summary } from "./context.ts";
@@ -37,6 +39,7 @@ export class Chat {
   starting: Promise<AgentSession> | null = null;
   saved: SavedSession | null = null;
   sending = false;
+  private branching = false;
   /** A `/compact` the user asked for is running (sending is set too). */
   compacting = false;
   /** The chips the last message carried, marked `repeat` when only named (the context popover lists them). */
@@ -71,7 +74,7 @@ export class Chat {
     return h !== undefined && (c.kind === "reader" || c.kind === "item" || c.kind === "collection" || h === chipHash(c));
   }
 
-  get busy(): boolean { return this.sending || this.tr.running !== null; }
+  get busy(): boolean { return this.branching || this.sending || this.tr.running !== null; }
 
   /** Fold an event into the transcript, ask for a render, and save it. */
   dispatch(ev: ChatEvent, persist = true): void {
@@ -89,7 +92,7 @@ export class Chat {
 
   /** The agent a start would use now: a saved chat is resumed on the agent it was made with, a new one uses the setting. */
   get backend(): BackendId {
-    return this.session?.backend ?? (this.resume?.agentSessionId ? this.resume.backend : this.d.host.getSettings().backend);
+    return this.session?.backend ?? (this.resume?.agentSessionId || this.resume?.branchThrough ? this.resume.backend : this.d.host.getSettings().backend);
   }
 
   async ensureSession(): Promise<AgentSession> {
@@ -123,6 +126,7 @@ export class Chat {
       await this.closing;
       current();
       const resume = this.resume?.agentSessionId ? this.resume : null;
+      const branchBackend = this.resume?.branchThrough ? this.resume.backend : undefined;
       const folder = this.resume?.cwd;
       const start = async (set: PanelSettings, b: BackendId, resumeSessionId?: string) => {
         const prep = await host.prepareSession(folder, b);
@@ -141,7 +145,7 @@ export class Chat {
       let sess: AgentSession;
       let resumed = !!resume;
       try {
-        sess = await start(set, resume ? resume.backend : set.backend, resume?.agentSessionId);
+        sess = await start(set, resume?.backend ?? branchBackend ?? set.backend, resume?.agentSessionId);
       } catch (e) {
         current();
         // The agent no longer has this conversation (it prunes old ones), cannot load one, or the chat was made with an
@@ -157,7 +161,7 @@ export class Chat {
       current(sess);
       // The settings may have changed while this started (the panel starts a session as soon as it opens).
       const now = host.getSettings();
-      if (!resumed && now.backend !== sess.backend) {
+      if (!resumed && !branchBackend && now.backend !== sess.backend) {
         await sess.close().catch(() => {});
         current();
         sess = await start((set = now), now.backend);
@@ -173,6 +177,9 @@ export class Chat {
       this.sent.clear(); // a new or resumed session: everything goes in full once (DESIGN.md "Context budget")
       this.resume = null;
       this.unsub = sess.on((ev) => {
+        if (ev.t === "turn_end" && this.saved?.branchThrough && ev.stop !== "error" && ev.stop !== "cancelled") {
+          this.saved = { ...this.saved, branchThrough: undefined };
+        }
         if (ev.t === "session_title") this.takeAgentTitle(ev.title); // before dispatch: the persist writes the new title to the index
         this.dispatch(ev);
         if (ev.t === "turn_end") { this.d.turnEnded(ev.stop); this.persister.flush(); }
@@ -198,10 +205,10 @@ export class Chat {
     return done;
   }
 
-  async send(text: string, used: ContextChip[]): Promise<void> {
+  async send(text: string, used: ContextChip[], quotes?: ChatQuote[]): Promise<void> {
     if (this.busy || this.d.blockReason()) return;
     const host = this.d.host;
-    if (host.remote) { await this.sendRemote(text, used); return; }
+    if (host.remote) { await this.sendRemote(text, used, quotes); return; }
     const topic = this.saved ? undefined : openingTopic(text, this.scope);
     if (!this.saved) {
       const set = host.getSettings();
@@ -219,7 +226,7 @@ export class Chat {
     const fresh = used.filter((c) => !this.isShown(c));
     for (const c of used) this.shown.set(c.id, chipHash(c));
     this.d.shownChanged();
-    this.dispatch({ t: "user", id: nextId("u") + Date.now().toString(36), text, chips: fresh.map(summary) });
+    this.dispatch({ t: "user", id: nextId("u") + Date.now().toString(36), text, chips: fresh.map(summary), ...(quotes?.length ? { quotes } : {}) });
     try {
       const starting = this.ensureSession();
       // The focused paper's metadata and full-text file, prepared while the session starts (never longer than 1.5 s after).
@@ -238,11 +245,16 @@ export class Chat {
         this.lastContext = plan;
       } catch { /* the question still goes */ }
       if (ctx.images.length && !sess.supportsImages) this.dispatch({ t: "notice", level: "warn", message: t("chat.noImages") });
+      const saved = this.saved;
+      const history = saved.branchThrough
+        ? branchContext(await host.loadEvents(saved.id), saved.branchThrough)
+        : "";
+      if (!mine()) return;
       const said = await this.d.expand(text, this.cwd);
       if (!mine()) return;
       await sess.prompt({
         topic,
-        text: [scopePrompt(this.scope), ctx.text, said].filter(Boolean).join("\n\n"),
+        text: [scopePrompt(this.scope), history, ctx.text, quoteContext(quotes), said].filter(Boolean).join("\n\n"),
         ...(sess.supportsImages && ctx.images.length ? { images: ctx.images } : {}),
       });
     } catch (e) {
@@ -259,7 +271,7 @@ export class Chat {
     }
   }
 
-  private async sendRemote(text: string, used: ContextChip[]): Promise<void> {
+  private async sendRemote(text: string, used: ContextChip[], quotes?: ChatQuote[]): Promise<void> {
     const remote = this.d.host.remote!;
     this.sending = true;
     const run = this.run = {};
@@ -268,7 +280,7 @@ export class Chat {
       if (this.run !== run) return;
       const said = await this.d.expand(text, "");
       if (this.run !== run) return;
-      await remote.submit(session, said, used);
+      await remote.submit(session, said, used, quotes);
       if (this.run !== run) return;
       this.lastContext = used;
       for (const c of used) this.shown.set(c.id, chipHash(c));
@@ -352,11 +364,30 @@ export class Chat {
     try { await s.cancel(); } catch { /* the turn_end tells the story */ }
   }
 
+  /** Save an independent copy first. The panel opens it only if the user is still here. */
+  async branch(turn: string, rewind: boolean): Promise<SavedSession | undefined> {
+    const s = this.saved;
+    const last = this.tr.messages.findLast(m => m.role === "user");
+    if (this.busy || !s || !last || !this.tr.messages.some(m => m.role === "assistant" && m.id === turn && m.done)) return;
+    const gen = this.gen;
+    this.branching = true;
+    this.d.onChange();
+    this.persister.flush();
+    try {
+      const title = rewind ? s.title : cleanTitle(t("answer.branchTitle", { title: s.title }));
+      const next = await this.d.host.branchSession(s.id, { turn, rewind, title, lastUser: last.id });
+      if (this.gen !== gen || this.saved?.id !== s.id) return;
+      return next;
+    } finally {
+      if (this.gen === gen) { this.branching = false; this.d.onChange(); }
+    }
+  }
+
   /** Ask again: the same text and chips as the message an answer replies to. */
   retry(assistantId: string): void {
     const u = promptFor(this.tr, assistantId);
     if (!u || this.busy) return;
-    void this.send(u.text, u.chips.map((c) => ({ ...c, auto: false, pinned: false })));
+    void this.send(u.text, u.chips.map((c) => ({ ...c, auto: false, pinned: false })), u.quotes);
   }
 
   answerPermission(turn: string, permId: string, optionId: string): void {
@@ -424,7 +455,7 @@ export class Chat {
   /** The chat is being left (a new chat, the panel going away): save it as it stands, and let its session go. */
   private leave(): void {
     this.run = null;
-    this.sending = this.compacting = false;
+    this.branching = this.sending = this.compacting = false;
     const running = this.tr.running;
     if (running && this.saved && !this.d.host.remote) this.dispatch({ t: "turn_end", turn: running, stop: "cancelled" });
     this.persister.flush();

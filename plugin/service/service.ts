@@ -7,6 +7,8 @@ import { Assets } from "./assets.ts";
 import { Store } from "./store.ts";
 import { ServiceError, conversationScope, fields, id, object, string, submission } from "./protocol.ts";
 import { scopePrompt } from "../src/scope.ts";
+import { quoteContext } from "../src/chat-quote.ts";
+import { branchContext } from "../src/branch.ts";
 import { openingTopic } from "../src/chat-title.ts";
 import { withBrief } from "../src/agent/brief.ts";
 import type { Command, Conversation, Submission } from "./protocol.ts";
@@ -102,11 +104,31 @@ export class ConversationService {
         cmd = { ...cmd, conversationId: c.id, result: c };
       } else {
         const c = this.store.get(conversationId);
-        if (c.activeRequest && this.store.command(c.activeRequest).operation === "delete") throw new ServiceError(409, "Conversation is being deleted");
+        if (c.activeRequest && ["delete", "branch"].includes(this.store.command(c.activeRequest).operation)) throw new ServiceError(409, "Conversation is being deleted");
         switch (operation) {
+          case "branch":
           case "delete": {
-            fields(args, []);
-            if (c.activeRequest) throw new ServiceError(409, "Conversation is busy. Stop it and wait for it to finish before deleting.");
+            if (c.activeRequest) throw new ServiceError(409, "Conversation is busy. Stop it and wait for it to finish first.");
+            if (operation === "branch") {
+              fields(args, ["turn", "title", "rewind", "lastUser"]);
+              if (typeof args.rewind !== "boolean") throw new ServiceError(400, "Expected a rewind flag");
+              const turn = string(args.turn);
+              if (args.rewind && this.store.lastUser(c.id) !== string(args.lastUser)) {
+                throw new ServiceError(409, "The chat changed. Reopen it before rewinding.");
+              }
+              this.registration(c.backendId);
+              const now = Date.now();
+              const next: Conversation = {
+                id: randomUUID(), scope: c.scope, backendId: c.backendId, backend: c.backend,
+                model: c.model, mode: c.mode, effort: c.effort, title: string(args.title),
+                titleLocked: c.titleLocked, createdAt: now, updatedAt: now, status: "idle", branchThrough: turn,
+              };
+              this.store.save(next);
+              for (const row of this.store.prefix(c.id, turn)) this.store.append(next.id, row.event, row.submission);
+              cmd.result = next.id;
+              if (!args.rewind) { cmd.conversationId = next.id; break; }
+              // The replacement commits before the existing deletion path can close the original.
+            } else fields(args, []);
             cmd.state = "accepted";
             this.store.save({ ...c, activeRequest: requestId, status: "running" });
             launch = async () => {
@@ -133,7 +155,7 @@ export class ConversationService {
             const title = c.title === "New conversation" && !c.titleLocked && !c.nativeSessionId ? input.text.trim().slice(0, 80) || c.title : c.title;
             this.store.save({ ...c, title, activeRequest: requestId, status: "running", updatedAt: Date.now(), error: undefined });
             if (title !== c.title) this.store.append(c.id, { t: "session_title", title });
-            this.store.append(c.id, { t: "user", id: `user:${requestId}`, text: input.text, chips: [] }, input);
+            this.store.append(c.id, { t: "user", id: `user:${requestId}`, text: input.text, chips: [], ...(input.quotes ? { quotes: input.quotes } : {}) }, input);
             this.store.append(c.id, { t: "turn_start", turn: `turn:${requestId}` });
             launch = () => this.run(c.id, requestId, input);
             break;
@@ -278,13 +300,16 @@ export class ConversationService {
           const { asset, bytes } = this.assets.get(a); return { mime: asset.mime, data: bytes.toString("base64") };
         });
         if (images.length && !session.supportsImages) throw new ServiceError(400, "Backend cannot accept images; submitted assets remain in history");
-        const context = input.context.length ? `<zotero-context>\n${JSON.stringify(input.context)}\n</zotero-context>\n\n` : "";
-        prompted = true;
-        const text = scopePrompt(this.store.get(id).scope) + "\n\n" + context + input.text;
+        const context = input.context.length ? `<zotero-context>\n${JSON.stringify(input.context)}\n</zotero-context>` : "";
+        const history = conversation.branchThrough
+          ? branchContext(this.store.prefix(id, conversation.branchThrough), conversation.branchThrough)
+          : "";
+        const text = [scopePrompt(conversation.scope), history, context, quoteContext(input.quotes), input.text].filter(Boolean).join("\n\n");
         const topic = conversation.nativeSessionId ? undefined : openingTopic(input.text, conversation.scope);
+        prompted = true;
         await session.prompt({ topic, text: refreshBrief ? withBrief(this.opts.brief, text) : text, ...(images.length ? { images } : {}) });
         if (this.stops.get(requestId) !== "error" && this.stops.get(requestId) !== "cancelled") {
-          this.store.save({ ...this.store.get(id), briefHash: this.briefHash });
+          this.store.save({ ...this.store.get(id), briefHash: this.briefHash, branchThrough: undefined });
         }
       }
       this.finish(id, requestId, this.stops.get(requestId) === "error" ? "failed" : "completed");

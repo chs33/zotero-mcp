@@ -1,7 +1,7 @@
 // Bundle src/ into dist/ and zip it as the installable .xpi.
 //   node scripts/build.mjs            -> dist/<slug>.xpi
 //   node scripts/build.mjs --dev      -> unminified, readable stack traces (the dev harness uses this)
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,8 +33,19 @@ cpSync(join(root, "assets"), join(out, "assets"), { recursive: true });
 // panel.js (host, agent runtime, UI) is read the first time the panel opens.
 const common = { bundle: true, format: "iife", target: "firefox140", platform: "neutral", mainFields: ["module", "main"], legalComments: "none", charset: "utf8", minify: !dev || !!process.env.ZMC_MINIFY, define: { "process.env.NODE_ENV": '"production"', __TEST_HOOKS__: String(dev) } };
 await build({ ...common, entryPoints: [join(root, "src", "zotero", "plugin.ts")], outfile: join(out, "plugin.js"), globalName: "ZoteroChat" });
-await build({ ...common, entryPoints: [join(root, "src", "zotero", "panel.ts")], outfile: join(out, "panel.js"), globalName: "ZoteroChatPanel" });
+// The shadow-root stylesheet is a JS string, so the JS minifier leaves its comments and spacing intact.
+const panelCSS = {
+  name: "panel-css",
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]ui[\\/]styles\.ts$/ }, async () => {
+      const { STYLES } = await import("../src/ui/styles.ts");
+      const { code, warnings } = await transform(STYLES, { loader: "css", minifyWhitespace: true, charset: "utf8", target: common.target });
+      return { contents: `export const STYLES = ${JSON.stringify(code)};`, warnings };
+    });
+  },
+};
+await build({ ...common, entryPoints: [join(root, "src", "zotero", "panel.ts")], outfile: join(out, "panel.js"), globalName: "ZoteroChatPanel", plugins: common.minify ? [panelCSS] : [] });
 
 const xpi = join(root, "dist", `${addon.slug}.xpi`);
-execFileSync("zip", ["-q", "-r", xpi, "."], { cwd: out });
+execFileSync("zip", ["-9", "-q", "-r", xpi, "."], { cwd: out });
 console.log(`built ${xpi}`);
