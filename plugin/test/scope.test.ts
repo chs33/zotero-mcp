@@ -55,6 +55,7 @@ test("new and resumed chats persist scope, while old paper attachments remain li
   await chat.reset(paper);
   host.sim.nextAnswer = "ok";
   await chat.send("first question", []);
+  assert.deepEqual(JSON.parse(host.sim.prompts[0]!.topic!), { request: "first question", paper: "Paper A" });
   const saved = (await host.sessions())[0]!;
   assert.deepEqual(saved.scope, paper);
   await chat.reset({ kind: "library" });
@@ -62,6 +63,7 @@ test("new and resumed chats persist scope, while old paper attachments remain li
   assert.deepEqual(chat.scope, paper);
   host.sim.nextAnswer = "ok";
   await chat.send("follow-up", []);
+  assert.equal(host.sim.prompts.at(-1)!.topic, undefined);
   assert.match(host.sim.prompts.at(-1)!.text, /"kind":"paper".*"itemKey":"PAPER001"/);
   const legacy = { ...saved, id: "legacy", scope: undefined };
   await host.appendEvent(legacy, { t: "user", id: "old", text: "paper question", chips: [chip()] });

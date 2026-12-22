@@ -6,6 +6,7 @@
 // chat's entry says something new (a new chat, its title, its agent session) and when a message is sent or a turn ends
 // (the "last used" time the history sorts by), not for every event of a streaming answer.
 import type { ChatEvent, SavedSession } from "../types.ts";
+import { cleanTitle, genericAgentTitle } from "../chat-title.ts";
 
 export function createStore(dir: string) {
   const index = PathUtils.join(dir, "index.json");
@@ -50,7 +51,20 @@ export function createStore(dir: string) {
   }
 
   return {
-    sessions: () => serial(async () => (await readIndex()).sort((a, b) => b.updatedAt - a.updatedAt)),
+    sessions: () => serial(async () => {
+      const sessions = await readIndex();
+      // Older agents named many chats after the panel. Read only the start of
+      // those transcripts and leave the index and its sort order untouched.
+      for (const s of sessions) {
+        if (s.titleLocked || (s.titleSource ?? "agent") !== "agent" || !genericAgentTitle(s.title)) continue;
+        try {
+          const head = await IOUtils.read(file(s.id), { maxBytes: 65536 });
+          const first = JSON.parse(new TextDecoder().decode(head).split("\n", 1)[0]!) as ChatEvent;
+          if (first.t === "user") s.title = cleanTitle(first.text, 60) || s.title;
+        } catch { /* missing, incomplete or oversized first line: keep the indexed title */ }
+      }
+      return sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+    }),
 
     async loadEvents(id: string): Promise<ChatEvent[]> {
       try {

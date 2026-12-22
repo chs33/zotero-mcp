@@ -4,6 +4,26 @@ import { EPUB_CFI } from "../../src/citation.ts";
 import { openTarget, parseZoteroURI, uriFor } from "../../src/zotero/open.ts";
 import { nativeView } from "../../src/zotero/passages.ts";
 
+test("a paper title selects the item in its own library even when the chat includes a PDF", async () => {
+  const g = globalThis as any, previous = g.Zotero;
+  const actions: (string | number)[] = [];
+  const win = {
+    Zotero_Tabs: { select: (tab: string) => actions.push(tab) },
+    ZoteroPane: { selectItem: (id: number) => actions.push(id) },
+  };
+  g.Zotero = {
+    Libraries: { userLibraryID: 1, get: () => ({ groupID: 42 }) },
+    Groups: { getLibraryIDFromGroupID: (id: number) => id === 42 ? 7 : undefined },
+    Items: { getByLibraryAndKey: (id: number, key: string) => id === 7 && key === "PAPER001" ? { id: 123 } : undefined },
+  };
+  try {
+    const paper = { kind: "paper", label: "Paper A", library: { kind: "group", id: "42" }, itemKey: "PAPER001", attachmentKey: "ATT00001" } as const;
+    await openTarget(win, paper);
+    await assert.rejects(openTarget(win, { ...paper, library: { kind: "group", id: "99" } }), /unavailable/);
+    assert.deepEqual(actions, ["zotero-pane", 123]);
+  } finally { if (previous === undefined) delete g.Zotero; else g.Zotero = previous; }
+});
+
 test("native citation targets retain positions and translate stable group IDs into local library IDs", () => {
   const g = globalThis as any, previous = g.Zotero;
   g.Zotero = {

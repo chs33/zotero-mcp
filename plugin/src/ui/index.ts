@@ -1,7 +1,7 @@
 // The panel: `mountPanel(root, host)` renders into a shadow root and returns its handle. This file wires
 // the parts together: header, the feed and composer (the chat), and the other screens. The conversation is
 // in chat.ts, setup health in health.ts, and the DOM of each part in messages / composer / views.
-import type { BackendId, Catalog, ChatScope, MountPanel, PanelHost, ZoteroRef } from "../types.ts";
+import type { BackendId, Catalog, ChatScope, MountPanel, OpenTarget, PanelHost } from "../types.ts";
 import { sameScope, scopeOf } from "../scope.ts";
 import { STYLES } from "./styles.ts";
 import { Look } from "./appearance.ts";
@@ -18,7 +18,7 @@ import { answerNote } from "./notes.ts";
 import { answerText, promptFor } from "./transcript.ts";
 import { settingsView } from "./settings.ts";
 import { ownProviders } from "./settings-model.ts";
-import { BACKEND_LABEL, BACKENDS, emptyState, historyView, setupCard, statusView } from "./views.ts";
+import { BACKEND_LABEL, BACKENDS, emptyState, historyView, paperTitleButton, setupCard, statusView } from "./views.ts";
 import { welcomeView } from "./welcome.ts";
 import { enabledSkills, invocationText, parseInvocation, pinned, skillPath } from "./skills-model.ts";
 import { resolveLanguage, setLanguage, t } from "../i18n.ts";
@@ -52,6 +52,7 @@ class Panel {
   private paperBtn!: HTMLButtonElement;
   private libraryBtn!: HTMLButtonElement;
   private scopeLabel!: HTMLElement;
+  private displayedScope?: ChatScope;
   private switchingScope = false;
   private navigation = 0;
   private drafts = new Map<string, string>();
@@ -178,6 +179,7 @@ class Panel {
     this.paperBtn = h("button.scope__tab", { type: "button", onclick: () => void this.switchScope("paper") }, t("scope.paper")) as HTMLButtonElement;
     this.libraryBtn = h("button.scope__tab", { type: "button", onclick: () => void this.switchScope("library") }, t("scope.library")) as HTMLButtonElement;
     this.scopeLabel = h("div.scope__subject");
+    this.displayedScope = undefined;
     const scopeBar = h("div.scope", null,
       h("div.scope__tabs", { role: "group", "aria-label": t("scope.choose") }, this.paperBtn, this.libraryBtn), this.scopeLabel);
     this.chatEl = h("div.chat", null, scopeBar, this.feed.el, h("div.dock", null, this.setupSlot, this.composer.el));
@@ -228,7 +230,7 @@ class Panel {
     const screen =
       v === "history" || v === "paper" ? historyView(host, {
         scope: v === "paper" ? this.paperListScope : this.chat.scope,
-        ...(v === "paper" ? { paper: { create: () => void this.newChatFromView() } } : {}),
+        ...(v === "paper" ? { paper: { create: () => void this.newChatFromView(), open: (paper) => void this.open(paper) } } : {}),
         current: () => this.chat.saved?.id ?? null, back, resume: (s) => void this.openSaved(s),
         deleted: (id) => { if (this.chat.saved?.id === id) { this.chat.forget(); void this.newChat().then(() => { if (v === "paper") this.show("paper"); }); } },
         renamed: (s) => this.chat.adoptRename(s.id, s.title),
@@ -295,7 +297,7 @@ class Panel {
     }
   }
 
-  private async open(target: string | ZoteroRef): Promise<void> {
+  private async open(target: OpenTarget): Promise<void> {
     try { await this.host.open(target); } catch (e) { this.warn(t("chat.openFailed", { error: errMessage(e) })); }
   }
 
@@ -406,8 +408,13 @@ class Panel {
     this.libraryBtn.setAttribute("aria-pressed", String(scope.kind === "library"));
     this.paperBtn.title = busy ? t("scope.wait") : target.kind === "paper" ? t("scope.openPaper", { name: target.label }) : t("scope.pickPaper");
     this.libraryBtn.title = busy ? t("scope.wait") : t("scope.library");
-    this.scopeLabel.textContent = scope.label ?? t("scope.library");
-    this.scopeLabel.title = this.scopeLabel.textContent;
+    // Keep keyboard focus on the title while an answer streams.
+    if (this.displayedScope !== scope) {
+      this.displayedScope = scope;
+      const label = scope.label ?? t("scope.library");
+      setKids(this.scopeLabel, scope.kind === "paper" ? paperTitleButton(scope, (paper) => void this.open(paper)) : label);
+      this.scopeLabel.title = scope.kind === "library" ? label : "";
+    }
     this.composer.ta.placeholder = t(scope.kind === "paper" ? "scope.paperTitle" : "composer.placeholder");
   }
 

@@ -7,6 +7,7 @@ import { Assets } from "./assets.ts";
 import { Store } from "./store.ts";
 import { ServiceError, conversationScope, fields, id, object, string, submission } from "./protocol.ts";
 import { scopePrompt } from "../src/scope.ts";
+import { openingTopic } from "../src/chat-title.ts";
 import { withBrief } from "../src/agent/brief.ts";
 import type { Command, Conversation, Submission } from "./protocol.ts";
 
@@ -280,7 +281,8 @@ export class ConversationService {
         const context = input.context.length ? `<zotero-context>\n${JSON.stringify(input.context)}\n</zotero-context>\n\n` : "";
         prompted = true;
         const text = scopePrompt(this.store.get(id).scope) + "\n\n" + context + input.text;
-        await session.prompt({ text: refreshBrief ? withBrief(this.opts.brief, text) : text, ...(images.length ? { images } : {}) });
+        const topic = conversation.nativeSessionId ? undefined : openingTopic(input.text, conversation.scope);
+        await session.prompt({ topic, text: refreshBrief ? withBrief(this.opts.brief, text) : text, ...(images.length ? { images } : {}) });
         if (this.stops.get(requestId) !== "error" && this.stops.get(requestId) !== "cancelled") {
           this.store.save({ ...this.store.get(id), briefHash: this.briefHash });
         }

@@ -101,7 +101,7 @@ async function main(ctx) {
   check(/In this PDF: 1 annotation \(1 area\)\. Read/.test(c.prompt), "page 3 has none of them: the index without a page part: " + c.prompt);
   check(/In this PDF: 2 annotations \(1 area, 1 highlight\); on this page: 1 highlight\./.test(d.prompt), "new counts go again: " + d.prompt);
   check(/Reading in the Zotero reader: "Test paper for the chat plugin"[^\n]*on p\.3/.test(c.prompt) && c.images === 0, "a page turn re-sends the reader line, still no image: " + c.prompt);
-  const firstBlock = a.prompt.slice(0, a.prompt.indexOf("SCENARIO:echo"));
+  const firstBlock = a.prompt.slice(0, a.prompt.lastIndexOf("SCENARIO:echo"));
   const secondBlock = b.prompt.slice(0, b.prompt.indexOf("SCENARIO:echo"));
   out.measure.turn1 = { tokens: tokens(firstBlock) + a.images * img.tokens };
   out.measure.turn2 = { tokens: tokens(secondBlock), text: secondBlock.trim() };

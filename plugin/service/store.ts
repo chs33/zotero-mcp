@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { canonical, ServiceError } from "./protocol.ts";
 import type { Command, Conversation, Envelope, Permission, Submission } from "./protocol.ts";
 import type { ChatEvent } from "../src/types.ts";
+import { cleanTitle, genericAgentTitle } from "../src/chat-title.ts";
 
 /** One service process owns the database. Every published event has a FULL synchronous commit. */
 export class Store {
@@ -26,13 +27,21 @@ export class Store {
     try { const r = fn(); this.db.exec("COMMIT"); return r; }
     catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
+  private conversation(json: string): Conversation {
+    const c: Conversation = JSON.parse(json);
+    if (!c.titleLocked && genericAgentTitle(c.title)) {
+      const first = this.db.prepare("SELECT json_extract(json,'$.event.text') AS question FROM events WHERE conversation=? AND json_extract(json,'$.event.t')='user' ORDER BY seq LIMIT 1").get(c.id);
+      if (typeof first?.question === "string") c.title = cleanTitle(first.question, 80) || c.title;
+    }
+    return c;
+  }
   get(id: string): Conversation {
     const row = this.db.prepare("SELECT json FROM conversations WHERE id=?").get(id);
     if (!row) throw new ServiceError(404, "Conversation not found");
-    return JSON.parse(row.json as string);
+    return this.conversation(row.json as string);
   }
   list(): Conversation[] {
-    return this.db.prepare("SELECT json FROM conversations").all().map(r => JSON.parse(r.json as string) as Conversation).sort((a,b) => b.updatedAt - a.updatedAt);
+    return this.db.prepare("SELECT json FROM conversations").all().map(r => this.conversation(r.json as string)).sort((a,b) => b.updatedAt - a.updatedAt);
   }
   save(c: Conversation): void {
     this.db.prepare("INSERT INTO conversations VALUES (?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json").run(c.id, JSON.stringify(c));

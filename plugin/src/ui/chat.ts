@@ -2,6 +2,7 @@
 // renders `tr` whenever `onChange` fires.
 import type { AgentSession, BackendId, ChatEvent, ChatScope, ContextChip, PanelHost, PanelSettings, SavedSession } from "../types.ts";
 import { scopeOf, scopePrompt } from "../scope.ts";
+import { openingTopic } from "../chat-title.ts";
 import { cleanTitle, clip, errMessage, nextId } from "./dom.ts";
 import { summary } from "./context.ts";
 import { chipHash, planContext } from "./economy.ts";
@@ -201,6 +202,7 @@ export class Chat {
     if (this.busy || this.d.blockReason()) return;
     const host = this.d.host;
     if (host.remote) { await this.sendRemote(text, used); return; }
+    const topic = this.saved ? undefined : openingTopic(text, this.scope);
     if (!this.saved) {
       const set = host.getSettings();
       // The chat's name starts on the first filled rung of its source's chain: agent summary can never be ready
@@ -239,6 +241,7 @@ export class Chat {
       const said = await this.d.expand(text, this.cwd);
       if (!mine()) return;
       await sess.prompt({
+        topic,
         text: [scopePrompt(this.scope), ctx.text, said].filter(Boolean).join("\n\n"),
         ...(sess.supportsImages && ctx.images.length ? { images: ctx.images } : {}),
       });

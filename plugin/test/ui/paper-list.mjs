@@ -48,8 +48,13 @@ try {
   await p.waitForFunction(() => window.__zmc.shadow.querySelector(".hrow__t")?.textContent === "Other paper discussion");
   assert.deepEqual(await titles(p), ["Other paper discussion"]);
   assert.equal(await p.evaluate(() => document.activeElement.id), "zotero-selection", "following selection must not steal focus from Zotero");
+  await p.locator(".hist__paper-title button").click();
+  assert.equal(await p.evaluate(() => window.__zmc.sim.opened.at(-1).itemKey), "PAPER002", "the list title targets the displayed paper");
+  assert.ok(await p.locator(".hist__paper").isVisible());
   await p.getByRole("button", { name: "Back to the chat", exact: true }).click();
   assert.equal(await p.locator(".scope__subject").innerText(), subject, "browsing B does not rebind the open chat");
+  await p.locator(".scope__subject button").press("Enter");
+  assert.equal(await p.evaluate(() => window.__zmc.sim.opened.at(-1).itemKey), "BM2004AB", "the chat title still targets A");
   assert.equal(await p.locator(".cin").inputValue(), "Draft about A");
   await openList(p);
   await p.locator(".hrow__main").click();
@@ -89,6 +94,7 @@ try {
   await nav.getByRole("button", { name: "Library chat", exact: true }).click();
   await nav.waitForFunction(() => window.__zmc.shadow.querySelector('.scope__tab[aria-pressed="true"]')?.textContent === "Library chat");
   await nav.locator(".cin").fill("Library draft");
+  assert.equal(await nav.locator(".scope__subject button").count(), 0, "a library label has no paper target");
   await nav.evaluate(() => window.__zmc.sim.setContext("selection"));
   assert.ok(await nav.locator(".chat").isVisible(), "same-paper selection keeps Library chat open");
   await nav.evaluate(() => {

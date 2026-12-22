@@ -27,10 +27,14 @@ export interface ZoteroRef {
 
 /** Stable across synced computers; `local` is only for an unsynced profile. */
 export type LibraryIdentity = { kind: "user" | "group" | "local"; id: string };
+export type PaperScope = { kind: "paper"; library: LibraryIdentity; itemKey: string; attachmentKey?: string; label: string };
 /** Conversation subject, independent of the current reader and explicit attachments. */
 export type ChatScope =
   | { kind: "library"; library?: LibraryIdentity; label?: string }
-  | { kind: "paper"; library: LibraryIdentity; itemKey: string; attachmentKey?: string; label: string };
+  | PaperScope;
+
+/** A paper title selects the library item, even when its chat also has a PDF. */
+export type OpenTarget = string | ZoteroRef | PaperScope;
 
 /** A small card of context attached to the next message. */
 export interface ContextChip {
@@ -164,6 +168,8 @@ export interface StartOpts {
 
 export interface PromptInput {
   text: string;
+  /** Short subject for bridges that generate titles from the start of a chat. */
+  topic?: string;
   images?: { mime: string; data: string }[];
 }
 
@@ -426,8 +432,8 @@ export interface PanelHost {
   chipFor(hit: ItemHit): Promise<ContextChip>;
   /** Chips for what was dropped on the composer: items dragged from the library list, annotations dragged from the reader's sidebar. Empty when it is neither. */
   dropChips(data: DataTransfer): Promise<ContextChip[]>;
-  /** Jump to a Zotero URI (`zotero://open-pdf/...`, `zotero://select/...`), or to a ref. */
-  open(target: string | ZoteroRef): Promise<void>;
+  /** Jump to a URI, a Zotero reference or a paper's library item. */
+  open(target: OpenTarget): Promise<void>;
   /**
    * What the agent gets beside the user's chips, never shown: the focused paper's metadata at once, and its full text's
    * file (extracted in the background) if that is ready within 1.5 s of `ready` (the session being up). Never rejects.

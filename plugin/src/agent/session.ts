@@ -14,6 +14,7 @@ import type { AgentSession, BackendId, ChatEvent, ModeOption, ModelOption, Permi
 import type { AcpClient, InitializeResult } from "./acp.ts";
 import type { BackendSpec } from "./backends.ts";
 import { withBrief } from "./brief.ts";
+import { genericAgentTitle } from "../chat-title.ts";
 import { JsonRpcError, MethodNotFound, ResumeError } from "./jsonrpc.ts";
 import { t } from "../i18n.ts";
 
@@ -579,7 +580,8 @@ export class AcpAgentSession implements AgentSession {
     this.#cancelled = false;
     this.#emit({ t: "turn_start", turn: turn.id });
 
-    const text = this.#firstPromptBrief === undefined ? input.text : withBrief(this.#firstPromptBrief, input.text);
+    const body = this.#firstPromptBrief === undefined ? input.text : withBrief(this.#firstPromptBrief, input.text);
+    const text = input.topic ? `Conversation topic: ${input.topic}\n\n${body}` : body;
     this.#firstPromptBrief = undefined;
     const blocks: Obj[] = [{ type: "text", text }];
     for (const img of input.images ?? []) blocks.push({ type: "image", data: img.data, mimeType: img.mime });
@@ -649,7 +651,7 @@ export class AcpAgentSession implements AgentSession {
       const res = asObj(await this.#client.request("session/list", {}));
       // Newest first, and the live session is the one just touched: the first page carries it.
       const title = str(objs(res?.["sessions"]).find((s) => str(s["sessionId"]) === this.sessionId)?.["title"]);
-      if (title && !(via.placeholder?.test(title) ?? false)) {
+      if (title && !genericAgentTitle(title) && !via.placeholder?.test(title)) {
         this.#titlePulled = true;
         this.#emit({ t: "session_title", title });
         return;
@@ -778,7 +780,7 @@ export class AcpAgentSession implements AgentSession {
       // fact, not a turn event: it counts whenever it arrives, and an empty/null title (the protocol's "clear") is ignored —
       // the saved chat's fallback title stays rather than being wiped.
       const title = str(update["title"]);
-      if (title) this.#emit({ t: "session_title", title });
+      if (title && !genericAgentTitle(title)) this.#emit({ t: "session_title", title });
       return;
     }
 

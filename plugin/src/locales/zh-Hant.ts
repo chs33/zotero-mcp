@@ -13,6 +13,7 @@ const zhHant: Catalog = {
   "scope.choose": "聊天範圍",
   "scope.pickPaper": "開啟論文或選取一個項目以開始論文聊天",
   "scope.openPaper": "查看 {name} 的對話",
+  "scope.showInLibrary": "在 Zotero 文獻庫中顯示 {name}",
   "scope.wait": "請等待回答完成或點擊停止後再切換聊天",
   "scope.failed": "無法切換聊天：{error}",
   "scope.unavailable": "此對話的論文或文庫在這台電腦上無法使用",

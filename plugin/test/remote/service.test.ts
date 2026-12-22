@@ -33,6 +33,27 @@ function history(s: ConversationService, c: string): Envelope[] {
   }
 }
 
+test("the first question precedes the brief and a generic agent title cannot replace it", async t => {
+  const s = fixture(); t.after(() => s.close());
+  const c = s.execute(req("create", { backendId: "codex", title: "New conversation" })).conversationId;
+  const question = "Compare callback gaps SCENARIO:echo SCENARIO:generic";
+  await done(s, s.execute(req("submit", input(question), c)));
+  const echo = history(s, c).flatMap(e => e.event.t === "text" ? [e.event.delta] : []).join("");
+  const prompt = JSON.parse(echo).prompt;
+  assert.ok(prompt.startsWith(`Conversation topic: ${JSON.stringify({ request: question })}\n\n<zotero-panel-brief>`));
+  assert.ok(prompt.endsWith(question));
+  assert.equal(s.store.get(c).title, question);
+  assert.deepEqual(history(s, c).flatMap(e => e.event.t === "session_title" ? [e.event.title] : []), [question]);
+  await done(s, s.execute(req("submit", input("SCENARIO:title"), c)));
+  assert.equal(s.store.get(c).title, "Mock agent's summary title");
+  const oldTitle = "Zotero Library Research Assistant";
+  s.store.save({ ...s.store.get(c), title: oldTitle });
+  assert.equal(s.store.list()[0]!.title, question);
+  assert.equal(s.store.get(c).title, question);
+  s.execute(req("rename", { title: oldTitle }, c));
+  assert.equal(s.store.get(c).title, oldTitle);
+});
+
 test("updated briefs reach existing native chats once, including legacy records", async t => {
   const dir = tempDir("remote-brief-");
   let s = fixture(dir); t.after(() => s.close());

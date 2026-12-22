@@ -73,7 +73,7 @@ describe("session basics", () => {
   it("session_info_update becomes one session_title event; the protocol's null (clear) is dropped", async () => {
     const { session } = await start();
     const { events } = collect(session);
-    await session.prompt({ text: "SCENARIO:title SCENARIO:cleartitle" });
+    await session.prompt({ text: "SCENARIO:title SCENARIO:generic SCENARIO:cleartitle" });
     assert.deepEqual(ofType(events, "session_title").map((e) => e.title), ["Mock agent's summary title"], "an empty title must not blank the chat's fallback name");
     assert.ok(ofType(events, "turn_end").length === 1, "the turn itself is unaffected");
   });

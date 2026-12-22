@@ -11,6 +11,7 @@ const direct: string[] = [];
 let indexWrites = 0;
 (globalThis as Record<string, unknown>).PathUtils = { join: (...p: string[]) => p.join("/") };
 (globalThis as Record<string, unknown>).IOUtils = {
+  async read(path: string, o: { maxBytes: number }) { return new TextEncoder().encode(files.get(path)).slice(0, o.maxBytes); },
   async readUTF8(path: string) { const t = files.get(path); if (t === undefined) throw new Error("no such file"); return t; },
   async writeUTF8(path: string, text: string, o: { mode?: string; tmpPath?: string } = {}) {
     if (path.endsWith("index.json")) { indexWrites++; if (!o.tmpPath) direct.push(path); }
@@ -27,6 +28,21 @@ const { createStore } = await import("../../src/zotero/store.ts");
 
 const session = (id: string, title: string): SavedSession => ({ id, title, backend: "claude-code", cwd: "/w", agentSessionId: `agent-${id}`, updatedAt: 1 });
 const firstMessage: ChatEvent = { t: "user", id: "u1", text: "the first question", chips: [] };
+
+describe("generic titles in history", () => {
+  it("shows the first question only for unlocked agent titles, without rewriting history", async () => {
+    const store = createStore("/chats/topics");
+    const title = "Zotero Library – Paper Research Assistance";
+    await store.appendEvent(session("legacy", title), firstMessage);
+    await store.appendEvent({ ...session("locked", title), titleLocked: true }, firstMessage);
+    await store.appendEvent({ ...session("paper", title), titleSource: "paper" }, firstMessage);
+    await store.appendEvent(session("specific", "Zotero library deduplication"), firstMessage);
+    const before = indexWrites;
+    const names = Object.fromEntries((await store.sessions()).map(s => [s.id, s.title]));
+    assert.deepEqual(names, { legacy: firstMessage.text, locked: title, paper: title, specific: "Zotero library deduplication" });
+    assert.equal(indexWrites, before);
+  });
+});
 
 describe("renameSession", () => {
   it("rewrites the title and locks it in the index", async () => {

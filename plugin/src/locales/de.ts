@@ -13,6 +13,7 @@ const de: Catalog = {
   "scope.choose": "Chat-Bereich",
   "scope.pickPaper": "Öffnen Sie ein Paper oder wählen Sie einen Eintrag für einen Paper-Chat aus",
   "scope.openPaper": "Chats zu {name} anzeigen",
+  "scope.showInLibrary": "{name} in der Zotero-Bibliothek anzeigen",
   "scope.wait": "Warten Sie auf die Antwort oder drücken Sie vor dem Wechsel Stopp",
   "scope.failed": "Chat-Wechsel fehlgeschlagen: {error}",
   "scope.unavailable": "Das Paper oder die Bibliothek dieses Chats ist auf diesem Computer nicht verfügbar",

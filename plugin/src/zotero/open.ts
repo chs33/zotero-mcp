@@ -1,5 +1,6 @@
 // Jumping to things in Zotero: the zotero:// links the agent writes, and refs from chips.
-import type { ZoteroRef } from "../types.ts";
+import type { OpenTarget, ZoteroRef } from "../types.ts";
+import { scopeLibraryID } from "./scope.ts";
 import { positionFromParams } from "../citation.ts";
 import { resolveQuote } from "./passages.ts";
 import { t } from "../i18n.ts";
@@ -46,11 +47,16 @@ export function uriFor(ref: ZoteroRef): string {
   return `zotero://select/${lib}/items/${ref.itemKey}`;
 }
 
-export async function openTarget(win: any, target: string | ZoteroRef): Promise<void> {
+export async function openTarget(win: any, target: OpenTarget): Promise<void> {
   // The panel never navigates itself: every link, web ones included, arrives here.
   if (typeof target === "string" && /^https?:\/\//i.test(target)) {
     Zotero.launchURL(target);
     return;
+  }
+  if (typeof target !== "string" && "kind" in target) {
+    const libraryID = scopeLibraryID(target.library);
+    if (libraryID === undefined) throw new Error(t("scope.unavailable"));
+    target = { libraryID, itemKey: target.itemKey };
   }
   const uri = typeof target === "string" ? target : uriFor(target);
   const ref = parseZoteroURI(uri);

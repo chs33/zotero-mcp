@@ -13,6 +13,7 @@ const ptBR: Catalog = {
   "scope.choose": "Escopo do chat",
   "scope.pickPaper": "Abra um artigo ou selecione um item para iniciar um chat do artigo",
   "scope.openPaper": "Ver chats de {name}",
+  "scope.showInLibrary": "Mostrar {name} na biblioteca do Zotero",
   "scope.wait": "Aguarde a resposta ou pressione Parar antes de trocar de chat",
   "scope.failed": "Não foi possível trocar de chat: {error}",
   "scope.unavailable": "O artigo ou a biblioteca desta conversa não está disponível neste computador",

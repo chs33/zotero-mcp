@@ -84,7 +84,7 @@ async function main(ctx) {
   await a.item.saveTx();
   await say("SCENARIO:echo third", 3);
   const [e1, e2, e3] = await echoes(3);
-  const block = (e) => e.prompt.slice(0, e.prompt.indexOf("SCENARIO:echo"));
+  const block = (e) => e.prompt.slice(0, e.prompt.lastIndexOf("SCENARIO:echo"));
   out.firstBlock = block(e1);
   check(new RegExp(`About item ${a.item.key}: Ann Bell, Bo Smith · 2017 · Journal of Tests · DOI 10\\.1000/test\\.2017 · 4 pages\\nTags: labor, to-read\\nIn collections: Pay gaps\\nAbstract: We test whether`).test(e1.prompt), "turn 1 has the metadata: " + out.firstBlock);
   check(/Abstract: [^\n]{1500}\n/.test(e1.prompt) && /…\n/.test(e1.prompt), "the abstract is capped at 1,500 characters");

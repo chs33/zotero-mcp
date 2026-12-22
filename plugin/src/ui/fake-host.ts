@@ -9,7 +9,7 @@ import { paperContext } from "../scope.ts";
 import type { ChatScope } from "../types.ts";
 import type {
   AgentRuntime, AgentSession, BackendId, BackendStatus, Catalog, ChatEvent, ContextChip, DoctorCheck, ItemHit, NoteRequest, PanelHost,
-  PanelSettings, PermissionOption, PromptInput, SavedSession, StartOpts, ZoteroRef,
+  OpenTarget, PanelSettings, PermissionOption, PromptInput, SavedSession, StartOpts,
 } from "../types.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -39,7 +39,7 @@ interface FakeOptions {
 }
 
 interface Sim {
-  opened: (string | ZoteroRef)[];
+  opened: OpenTarget[];
   prompts: PromptInput[];
   doctorMode: DoctorMode;
   searchFails: boolean;
@@ -382,7 +382,7 @@ export class FakeHost implements PanelHost {
     const keys = [...data.getData("text/plain").matchAll(/^zmc-item:(\w+)$/gm)].map((m) => m[1]);
     return LIBRARY.filter((h) => h.kind !== "collection" && keys.includes(h.ref.itemKey ?? "")).map(chipFromHit);
   }
-  async open(target: string | ZoteroRef) { this.sim.opened.push(target); }
+  async open(target: OpenTarget) { this.sim.opened.push(target); }
   async paperContext(_chips: ContextChip[], _ready: Promise<unknown>): Promise<ContextChip[]> { return []; }
   describeContext(chips: ContextChip[]) {
     const again = repeatLine(chips);

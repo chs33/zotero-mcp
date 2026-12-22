@@ -13,6 +13,7 @@ const fr: Catalog = {
   "scope.choose": "Portée du chat",
   "scope.pickPaper": "Ouvrez un article ou sélectionnez un élément pour démarrer un chat d’article",
   "scope.openPaper": "Voir les discussions de {name}",
+  "scope.showInLibrary": "Afficher {name} dans la bibliothèque Zotero",
   "scope.wait": "Attendez la réponse ou appuyez sur Arrêter avant de changer de chat",
   "scope.failed": "Impossible de changer de chat : {error}",
   "scope.unavailable": "L’article ou la bibliothèque de cette conversation est indisponible sur cet ordinateur",

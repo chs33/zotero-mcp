@@ -13,6 +13,7 @@ const es: Catalog = {
   "scope.choose": "Ámbito del chat",
   "scope.pickPaper": "Abra un artículo o seleccione un elemento para iniciar un chat del artículo",
   "scope.openPaper": "Ver chats de {name}",
+  "scope.showInLibrary": "Mostrar {name} en la biblioteca de Zotero",
   "scope.wait": "Espere la respuesta o pulse Detener antes de cambiar de chat",
   "scope.failed": "No se pudo cambiar de chat: {error}",
   "scope.unavailable": "El artículo o la biblioteca de esta conversación no está disponible en este equipo",

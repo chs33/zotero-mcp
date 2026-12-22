@@ -332,6 +332,7 @@ async function prompt(id, params) {
   if (text.includes("SCENARIO:autherror")) return send({ id, error: { code: -32000, message: "Authentication required" } });
   // The agent names the session as claude-agent-acp does after the first exchange: a session_info_update mid-turn.
   if (text.includes("SCENARIO:title")) update(sid, { sessionUpdate: "session_info_update", title: "Mock agent's summary title" });
+  if (text.includes("SCENARIO:generic")) update(sid, { sessionUpdate: "session_info_update", title: "Zotero Library Paper Research Assistance" });
   // The protocol's "clear" (null): the panel must keep the fallback title, not blank it.
   if (text.includes("SCENARIO:cleartitle")) update(sid, { sessionUpdate: "session_info_update", title: null });
   if (text.includes("SCENARIO:crash")) {

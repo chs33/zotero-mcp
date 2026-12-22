@@ -20,6 +20,10 @@ const BASE = `
 .hist__scope { width: 100%; margin-top: 8px; }
 .hist__paper { display: grid; gap: var(--s3); margin-bottom: var(--s4); justify-items: start; }
 .hist__paper-title { margin: 0; font-size: var(--fs-4); line-height: 1.4; overflow-wrap: anywhere; }
+.zmc .paper-title { display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: start; white-space: inherit; overflow-wrap: inherit; }
+.scope__subject .paper-title { overflow: hidden; text-overflow: ellipsis; }
+.zmc .paper-title:is(:hover, :focus-visible) { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.zmc .scope__subject .paper-title:focus-visible { outline-offset: -2px; }
 :host { display: block; height: 100%; min-width: 0; }
 .zmc, .zmc *, .zmc *::before, .zmc *::after { box-sizing: border-box; }
 .zmc {

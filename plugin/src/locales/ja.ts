@@ -13,6 +13,7 @@ const ja: Catalog = {
   "scope.choose": "チャットの対象",
   "scope.pickPaper": "論文を開くか、アイテムを1件選択して論文チャットを開始します",
   "scope.openPaper": "{name} のチャットを表示",
+  "scope.showInLibrary": "Zotero ライブラリで {name} を表示",
   "scope.wait": "回答を待つか、停止してからチャットを切り替えてください",
   "scope.failed": "チャットを切り替えられませんでした: {error}",
   "scope.unavailable": "この会話の論文またはライブラリはこのコンピューターでは利用できません",

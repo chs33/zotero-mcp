@@ -13,6 +13,7 @@ const en = {
   "scope.choose": "Chat scope",
   "scope.pickPaper": "Open a paper or select one item to start a paper chat",
   "scope.openPaper": "View chats for {name}",
+  "scope.showInLibrary": "Show {name} in the Zotero library",
   "scope.wait": "Wait for the answer or press Stop before switching chats",
   "scope.failed": "Could not switch chats: {error}",
   "scope.unavailable": "The conversation’s paper or library is unavailable on this computer",

@@ -1,6 +1,6 @@
 // The panel's other screens: the empty state, history, settings, and the doctor/status view.
 // Each is a plain function returning an element and a `refresh` where it has data to reload.
-import type { BackendId, ChatScope, DoctorCheck, PanelHost, SavedSession } from "../types.ts";
+import type { BackendId, ChatScope, DoctorCheck, PanelHost, PaperScope, SavedSession } from "../types.ts";
 import { cleanTitle, copyText, dayGroup, env, errMessage, h, icon, isMac, relTime, setKids, slotLabel, svg } from "./dom.ts";
 import { shortPath } from "./settings-model.ts";
 import { skillLabel } from "./skills-model.ts";
@@ -110,7 +110,13 @@ export function frame(title: string, back: () => void, ...body: (HTMLElement | n
 
 // ───────────────────────────── history ─────────────────────────────
 
-export function historyView(host: PanelHost, o: { scope?: ChatScope; paper?: { create(): void }; current(): string | null; back(): void; resume(s: SavedSession): void; deleted(id: string): void; renamed?(s: SavedSession): void }): { el: HTMLElement; refresh(): void } {
+export function paperTitleButton(scope: PaperScope, open: (paper: PaperScope) => void): HTMLElement {
+  return h("button.paper-title", {
+    type: "button", title: t("scope.showInLibrary", { name: scope.label }), onclick: () => open(scope),
+  }, scope.label);
+}
+
+export function historyView(host: PanelHost, o: { scope?: ChatScope; paper?: { create(): void; open(paper: PaperScope): void }; current(): string | null; back(): void; resume(s: SavedSession): void; deleted(id: string): void; renamed?(s: SavedSession): void }): { el: HTMLElement; refresh(): void } {
   const list = h("div.hist__list");
   const q = h("input.input", { type: "search", placeholder: t("history.search"), "aria-label": t("history.search") }) as HTMLInputElement;
   let all: SavedSession[] | null = null;
@@ -224,7 +230,7 @@ export function historyView(host: PanelHost, o: { scope?: ChatScope; paper?: { c
   q.addEventListener("input", paint);
   filter.addEventListener("change", paint);
   const subject = o.paper ? h("div.hist__paper", null,
-    o.scope ? h("h3.hist__paper-title", null, o.scope.label) : null,
+    o.scope?.kind === "paper" ? h("h3.hist__paper-title", null, paperTitleButton(o.scope, o.paper.open)) : null,
     h("button.btn.btn--solid", { type: "button", disabled: o.scope ? null : true, onclick: o.paper.create }, icon("plus"), t("common.newChat"))) : null;
   const el = frame(t(o.paper ? "scope.paperChats" : "history.title"), o.back, subject,
     o.paper && !o.scope ? null : h("div.hist__search", null, q, o.paper ? null : filter), list);
