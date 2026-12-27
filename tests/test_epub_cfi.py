@@ -251,3 +251,14 @@ class TestVoidElements:
         result = epub_utils.find_text_in_document(parser, "Three")
         assert result is not None
         assert resolved_text("<p>One<br/>Two</p><p>Three</p>", epub_utils.build_cfi(result, 0)) == "Three"
+
+
+def test_attachment_extraction_returns_the_epub_spine_not_the_archive(tmp_path):
+    from zotero_mcp.extract import extract_file
+
+    paths = [make_epub(tmp_path / f"{name}.epub", [
+        "<p>Front matter</p>", f"<p>The <b>{name}</b> quotation.</p><script>hidden()</script>"
+    ]) for name in ("first", "second")]
+    for name, path in zip(("first", "second"), paths):
+        doc = extract_file(path)
+        assert doc and doc.text.split() == ["Front", "matter", "The", name, "quotation."]

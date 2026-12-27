@@ -10,13 +10,13 @@ const positions = [
   { type: "FragmentSelector", conformsTo: EPUB_CFI, value: "epubcfi(/6/4!/4/2,/1:10,/1:85)" },
   { type: "CssSelector", value: "#section-3 > p:nth-of-type(2)", refinedBy: { type: "TextPositionSelector", start: 25, end: 180 } },
 ];
-test("native positions survive URL and saved note serialization, independently of chat state", () => {
+test("native positions stay in saved notes and never come from a URL", () => {
   for (const raw of positions) {
     const position = readerPosition(raw)!;
     assert.deepEqual(position, raw);
-    const href = `zotero://open/groups/42/items/ABCDEFGH?${new URLSearchParams({ position: JSON.stringify(position) })}`;
-    assert.deepEqual(positionFromParams(new URLSearchParams(href.split("?")[1])), position);
-    assert.equal(parseZoteroUri(href)?.action, "open");
+    const href = "zotero://open-pdf/groups/42/items/ABCDEFGH?quote=the%20cited%20words";
+    assert.equal(positionFromParams(new URLSearchParams({ position: JSON.stringify(position) })), null);
+    assert.equal(parseZoteroUri(href)?.action, "open-pdf");
     const source = `[Author, section](${href})`;
     assert.equal(collectSources([source]).length, 1);
     const citation = { attachmentURI: "http://zotero.org/groups/42/items/ABCDEFGH", position };

@@ -54,7 +54,7 @@ One package, `zotero-mcp-server`, ships all three. Pick the one that fits where 
 | **For** | Chat apps that speak MCP but have no shell: Claude Desktop, ChatGPT, Cherry Studio, Chorus | Agents with a shell: Claude Code, Codex, Cursor, Windsurf, Gemini CLI, Amp, OpenCode | Chatting inside Zotero, next to the PDF you are reading |
 | **How** | `zotero-mcp setup` | `zotero-mcp install-skill` | `zotero-cli plugin`, then install the `.xpi` in Zotero |
 | **Why** | Works in any MCP client | 98 tokens in context until it is needed, instead of ~8k | Knows the item, page and selection you have open; answers link to pages |
-| **Guide** | [Getting started](https://github.com/54yyyu/zotero-mcp/blob/main/docs/getting-started.md) | [CLI and agent skill](https://github.com/54yyyu/zotero-mcp/blob/main/docs/cli.md) | [Zotero Agent plugin](https://github.com/54yyyu/zotero-mcp/blob/main/docs/chat-plugin.md) |
+| **Guide** | [Getting started](https://github.com/54yyyu/zotero-mcp/blob/main/docs/getting-started.md) | [CLI and agent skill](https://github.com/54yyyu/zotero-mcp/blob/main/docs/cli.md) | [Zotero Agent plugin](docs/chat-plugin.md) |
 
 ## What it does
 
@@ -129,7 +129,7 @@ See [Getting started](https://github.com/54yyyu/zotero-mcp/blob/main/docs/gettin
 zotero-cli plugin     # where the .xpi is, and how to install it
 ```
 
-Then in Zotero: **Tools > Plugins**, the gear, **Install Plugin From File**. Details: [Zotero Agent plugin](https://github.com/54yyyu/zotero-mcp/blob/main/docs/chat-plugin.md).
+Then in Zotero: **Tools > Plugins**, the gear, **Install Plugin From File**. Details: [Zotero Agent plugin](docs/chat-plugin.md).
 
 </details>
 
@@ -172,7 +172,9 @@ So the skill saves context before it is used, and on every request where Zotero 
 
 ## Zotero Agent: chat inside Zotero
 
-A plugin that adds a chat panel to Zotero itself, driven by your own Claude Code, Codex, pi or OpenCode. It knows which item and page you have open and works your library through `zotero-cli`. Answers cite papers with real `zotero://` links, so a click opens the PDF at that page. It ships in the wheel: run `zotero-cli plugin` for the file and the install steps, or paste the one-paragraph prompt in the docs to your agent and let it do the setup. Details: [Zotero Agent plugin](https://github.com/54yyyu/zotero-mcp/blob/main/docs/chat-plugin.md).
+A plugin that adds a chat panel to Zotero itself, driven by your own Claude Code, Codex, pi or OpenCode. It knows which item and page you have open and works your library through `zotero-cli`. Answers cite papers with real `zotero://` links, which can point to passages in PDFs, EPUBs and HTML snapshots. It ships in the wheel: run `zotero-cli plugin` for the file and the install steps, or paste the one-paragraph prompt in the docs to your agent and let it do the setup. Details: [Zotero Agent plugin](docs/chat-plugin.md).
+
+Choose **Save as Markdown** to keep the answer and its [passage links](docs/markdown-citations.md) in a stored Zotero attachment. Read the same file in [Scholar Sketch on desktop](https://github.com/chs33/my-zotero-toolkit#opening-a-source-from-a-markdown-answer) or in the [private Capture-bot reader on iPhone and iPad](https://github.com/chs33/capture_bot#markdown-notes-on-iphone-and-ipad). **Save as note** remains available for native Zotero notes.
 
 <p align="center">
   <picture>
@@ -191,7 +193,7 @@ A plugin that adds a chat panel to Zotero itself, driven by your own Claude Code
 | [Semantic search](https://github.com/54yyyu/zotero-mcp/blob/main/docs/semantic-search.md) | Embedding models, building and updating the index |
 | [Tools](https://github.com/54yyyu/zotero-mcp/blob/main/docs/tools.md) | Every MCP tool, tool groups (`ZOTERO_MCP_TOOLSETS`), related items, PDF annotation extraction |
 | [CLI and agent skill](https://github.com/54yyyu/zotero-mcp/blob/main/docs/cli.md) | `zotero-cli` command reference, `--json` output, `install-skill` |
-| [Zotero Agent plugin](https://github.com/54yyyu/zotero-mcp/blob/main/docs/chat-plugin.md) | The chat panel inside Zotero: install, first run, agents and sign-in, privacy |
+| [Zotero Agent plugin](docs/chat-plugin.md) | The chat panel inside Zotero: install, first run, agents and sign-in, privacy |
 | [Docker](https://github.com/54yyyu/zotero-mcp/blob/main/docs/docker-images.md) | Container images, runtime modes, and Docker Desktop MCP Toolkit |
 | [Troubleshooting](https://github.com/54yyyu/zotero-mcp/blob/main/docs/troubleshooting.md) | Common problems and fixes |
 | [For AI agents](https://github.com/54yyyu/zotero-mcp/blob/main/docs/for-agents.md) | One guide for an agent setting up or using Zotero MCP |

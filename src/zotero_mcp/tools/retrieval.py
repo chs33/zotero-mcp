@@ -234,6 +234,18 @@ def get_item_fulltext(
                     reuse_pdf_parse=True,
                 ) as reader:
                     local_item = reader.get_item_by_key(item_key)
+                    if not local_item and item.get("data", {}).get("contentType") == "application/epub+zip":
+                        # get_item_by_key excludes attachment rows. Only use this key's own index or file.
+                        text = reader._read_zotero_ft_cache(item_key)
+                        if not text:
+                            path = reader.resolve_attachment_file(item_key)
+                            if path:
+                                from zotero_mcp.epub_utils import extract_epub_text
+                                text = extract_epub_text(path)
+                        if text:
+                            return _helpers._prepend_size_warning(
+                                f"{metadata}\n\n---\n\n## Full Text\n\nAttachment: {item_key}\n\n{text}", size_hint,
+                            )
                     if local_item:
                         extracted = reader.extract_fulltext_detailed(
                             local_item.item_id, list_others=True

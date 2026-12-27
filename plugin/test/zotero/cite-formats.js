@@ -1,4 +1,6 @@
-// Real native selectors and note-editor navigation for PDF, EPUB and HTML; no agent calls or library annotations.
+// Real native selectors, note-editor navigation and Markdown export for PDF, EPUB and HTML.
+// For editor and preview clicks, put the updated MyToolkit XPI in the isolated
+// .dev/profile/extensions/my-util@example.com.xpi and set ZMC_TEST_SCHOLAR_SKETCH=1.
 async function main(ctx) {
   const { Zotero, win, PathUtils } = ctx;
   await ctx.waitFor(() => typeof win.ZoteroPane.collectionsView?._requireSingleSelection === "function", "collections view initialized");
@@ -22,7 +24,7 @@ async function main(ctx) {
     ctx.log("citation", c.name);
     c.att = await Zotero.Attachments.importFromFile({ file: Zotero.File.pathToFile(c.path), parentItemID: parent.id });
     ctx.log("imported", c.name);
-    c.href = `zotero://${c.name === "pdf" ? "open-pdf" : "open"}/library/items/${c.att.key}?${new URLSearchParams({ ...(c.page ? { page: c.page } : {}), quote: c.quote })}`;
+    c.href = `zotero://open-pdf/library/items/${c.att.key}?${c.page ? "page=" + c.page + "&" : ""}quote=${encodeURIComponent(c.quote)}`;
     await host.open(c.href);
     const reader = await ctx.waitFor(() => currentReader(c.att)?._internalReader && currentReader(c.att), c.name + " reader");
     const position = await ctx.waitFor(() => spotlight(reader, c.name), c.name + " passage highlight");
@@ -39,10 +41,10 @@ async function main(ctx) {
       await host.open(c.href.replace(/quote=[^&]+/, "quote=" + encodeURIComponent("A repeated quotation should never pick the first occurrence")));
       check(!spotlight(reader, c.name), "ambiguous quote must not select an arbitrary passage");
     }
-    // Ready-made targets from selection context take the same native navigation path.
-    await host.open(`zotero://open/library/items/${c.att.key}?${new URLSearchParams({ position: JSON.stringify(c.position) })}`);
-    const direct = await ctx.waitFor(() => spotlight(reader, c.name), c.name + " direct position");
-    check(JSON.stringify(direct) === JSON.stringify(c.position), "explicit native position reaches the same passage");
+    const hint = c.name === "epub" ? "cfi" : "sel";
+    await host.open(c.name === "pdf" ? c.href : c.href + "&" + hint + "=" + encodeURIComponent(c.position.value));
+    const direct = await ctx.waitFor(() => spotlight(reader, c.name), c.name + " verified hint");
+    check(JSON.stringify(direct) === JSON.stringify(c.position), "native hint reaches the same passage");
     win.Zotero_Tabs.close(reader.tabID);
   }
   // Save before any reader is open: all positions must be resolved again, then temporary readers closed.
@@ -81,6 +83,85 @@ async function main(ctx) {
     check(JSON.stringify(position) === JSON.stringify(c.position), "native note returns to the same passage");
     check(!c.att.getAnnotations().length, "saving must not create library annotations");
     win.Zotero_Tabs.close(reader.tabID);
+  }
+  // Original links in a stored Markdown attachment, including when a different
+  // item is selected. No editing or replacing the native note above.
+  const library = { kind: "local", id: String(parent.libraryID) };
+  const scope = { kind: "paper", library, itemKey: parent.key, label: "Citation test" };
+  const markdown = "Sources\n\n" + cases.map(c => "[" + c.name + " source](" + c.href + ")").join("\n\n");
+  const savedMd = await host.saveMarkdown({ title: "Résumé / notes?", markdown, scope });
+  const md = Zotero.Items.getByLibraryAndKey(parent.libraryID, savedMd.attachmentKey);
+  check(md.parentID === parent.id && md.attachmentContentType === "text/markdown", "stored Markdown on conversation parent");
+  check(md.attachmentLinkMode === Zotero.Attachments.LINK_MODE_IMPORTED_FILE && md.attachmentFilename.endsWith(".md"), "Zotero owns the Markdown file");
+  const source = await ctx.IOUtils.readUTF8(await md.getFilePathAsync());
+  check(source === markdown, "export must preserve Copy answer text");
+  const links = [...source.matchAll(/\]\((zotero:[^)]+)\)/g)].map(m => m[1]);
+  check(links.length === cases.length, "each source is a Markdown link");
+  for (const [i, c] of cases.entries()) {
+    const params = new win.URLSearchParams(links[i].split("?")[1]);
+    check(!params.has("position") && params.get("quote") === c.quote, "Markdown lost the " + c.name + " target");
+    check(!c.att.getAnnotations().length && !currentReader(c.att), "no persistent highlights or temporary readers");
+  }
+  const standalone = await host.saveMarkdown({ scope: { kind: "library", library }, markdown: "Standalone **answer**" });
+  check(!Zotero.Items.getByLibraryAndKey(parent.libraryID, standalone.attachmentKey).parentID, "library Markdown is standalone");
+  ctx.log("stored Markdown", md.attachmentFilename);
+  if (ctx.env("ZMC_TEST_SCHOLAR_SKETCH")) {
+    await ctx.waitFor(() => Zotero.ScholarSketch?.data.initialized, "Scholar Sketch initialized");
+    check(Zotero.MyUtil?.api?.passages, "passage service registered");
+    const mdLink = standalone.uri + "?quote=Standalone%20answer";
+    const mdNote = await host.saveNote({ scope, markdown: "[Markdown](" + mdLink + ")" });
+    const mdHtml = Zotero.Items.getByLibraryAndKey(parent.libraryID, mdNote.noteKey).getNote();
+    check(mdHtml.includes(mdLink) && !mdHtml.includes("data-annotation="), "Markdown remains an ordinary native-note hyperlink");
+    await host.open(mdLink);
+    const mdTab = await ctx.waitFor(() => win.document.querySelector(".zotero-markdown-tab-content"), "Markdown as source");
+    const mdSpot = () => mdTab.querySelector("iframe")?.contentDocument?.querySelector(".zmd-passage-flash");
+    await ctx.waitFor(mdSpot, "Agent jumps to formatted Markdown");
+    check(Zotero.ScholarSketch.api.markdown.activePassage(win)?.item.key === standalone.attachmentKey, "correct active Markdown source");
+
+    await ctx.waitFor(() => !mdSpot(), "Markdown clears flash", 5000);
+    win.ZoteroPane.loadURI(mdLink);
+    await ctx.waitFor(mdSpot, "Zotero protocol jumps to Markdown");
+    mdTab.querySelector('[data-action="mode-toggle"]').click();
+    (await ctx.waitFor(() => mdTab.querySelector('[data-mode="preview"]'), "Markdown reading mode")).click();
+    await ctx.waitFor(() => mdTab.querySelector(".zotero-markdown-preview-inner strong"), "Markdown source rendered");
+    await host.open(mdLink);
+    await ctx.waitFor(() => mdTab.querySelector(".zmd-passage-overlay"), "preview highlights formatted Markdown");
+    win.Zotero_Tabs.close(win.Zotero_Tabs.selectedID);
+    await ctx.waitFor(() => !mdTab.isConnected, "Markdown source tab closed");
+    ctx.log("chat and protocol highlighted Markdown");
+    await host.open(savedMd.uri);
+    const tab = await ctx.waitFor(() => win.document.querySelector(".zotero-markdown-tab-content"), "Markdown editor");
+    const tabID = win.Zotero_Tabs.selectedID;
+    const marker = await ctx.waitFor(() => {
+      const doc = tab.querySelector(".zmd-codemirror-iframe")?.contentDocument;
+      return [...doc?.querySelectorAll("[data-zmd-link]") ?? []].find(el => el.textContent.includes("html source"));
+    }, "HTML source in live editor");
+    const Mouse = marker.ownerDocument.defaultView.MouseEvent;
+    marker.dispatchEvent(new Mouse("mousedown", { bubbles: true, cancelable: true, metaKey: true, ctrlKey: true, button: 0 }));
+    const html = cases.find(c => c.name === "html");
+    const existing = await ctx.waitFor(() => currentReader(html.att), "Cmd-click opens snapshot");
+    const highlight = await ctx.waitFor(() => spotlight(existing, "html"), "editor highlights snapshot");
+    check(JSON.stringify(highlight) === JSON.stringify(html.position), "same text offsets from live editor");
+    await ctx.waitFor(() => !spotlight(existing, "html"), "temporary editor highlight cleared", 6000);
+    ctx.log("Cmd-click highlighted HTML");
+    win.Zotero_Tabs.select(tabID);
+    const toggle = await ctx.waitFor(() => tab.querySelector('[data-action="mode-toggle"]'), "mode menu");
+    toggle.click();
+    (await ctx.waitFor(() => tab.querySelector('[data-mode="preview"]'), "reading mode")).click();
+    const anchors = await ctx.waitFor(() => {
+      const a = tab.querySelectorAll('.zotero-markdown-preview-host a[href^="zotero:"]');
+      return a.length === cases.length && a;
+    }, "clickable citations in Scholar Sketch");
+    for (const [i, c] of cases.entries()) {
+      win.Zotero_Tabs.select(tabID);
+      anchors[i].click();
+      const reader = await ctx.waitFor(() => currentReader(c.att)?._internalReader && currentReader(c.att), "Markdown opens " + c.name);
+      const pos = await ctx.waitFor(() => spotlight(reader, c.name), "Markdown highlights " + c.name);
+      check(JSON.stringify(pos) === JSON.stringify(c.position), "same passage from Scholar Sketch");
+      check(!c.att.getAnnotations().length, "no persistent annotation from Scholar Sketch");
+      ctx.log("Scholar Sketch highlighted", c.name);
+      win.Zotero_Tabs.close(reader.tabID);
+    }
   }
   return result;
 }

@@ -207,7 +207,19 @@ Under each answer, **Save as note** turns it into a Zotero note on the paper the
 
 Source citations can navigate to passages in PDFs, EPUBs and HTML snapshots. PDF citations use the physical page; EPUB and HTML citations can use a distinctive verbatim quote, which the reader resolves to its native position. Selected passages and existing annotations supply citation targets directly. EPUB and HTML quotes that occur more than once, or cannot be found, open the attachment without choosing an arbitrary passage.
 
-**Save as note** embeds resolved passage positions in Zotero's native note annotation format. In the note editor, click the citation and use **Show on Page** to return to that passage, even after the chat closes or the plugin is disabled. This creates no highlight annotations in your library. Missing or ambiguous passages retain their original links; these links alone cannot reproduce the panel's quote highlighting. Position preservation applies to **Save as note**, not copying plain Markdown into a note.
+**Save as note** embeds resolved passage positions in Zotero's native note annotation format. In the note editor, click the citation and use **Show on Page** to return to that passage, even after the chat closes or the plugin is disabled. Copying Markdown into a native note skips this step.
+
+### Markdown notes and citations
+
+**Save as Markdown** creates a new stored `.md` attachment under the paper in a paper chat, or a standalone file in the conversation's library in a library chat. The file body is the exact UTF-8 text from **Copy answer**, including formatting, diagram source and unchanged links. Saving works without reading any cited files. The library must allow file attachments.
+
+**Desktop.** With [Scholar Sketch in MyToolkit](https://github.com/chs33/my-zotero-toolkit#opening-a-source-from-a-markdown-answer) on Zotero 9 or 10, choose **Open** and click a citation in reading mode. While editing, use **Cmd-click** on macOS or **Ctrl-click** on Windows and Linux. If standalone Scholar Sketch is active, MyToolkit skips its bundled copy.
+
+**iPhone and iPad.** Sync the file and its cited attachments to the computer running [Capture-bot's private Zotero Reader](https://github.com/chs33/capture_bot#markdown-notes-on-iphone-and-ipad). Open **Zotero Reader → Markdown notes** at `/zotero/notes` in Safari or Edge. Search by paper or note title and tap a citation. The browser highlights the quoted words in a PDF, EPUB, HTML snapshot or Markdown attachment. Tap **‹ Note** to return.
+
+Both readers use the same [citation links](markdown-citations.md). Readers locate the quoted passage on click. In Scholar Sketch, you can also select words in a Markdown attachment and cite them in another document. Other Markdown viewers may only open the document or page.
+
+Both save actions leave your source annotations untouched. When a quote cannot be resolved, the original link is kept without guessing a passage.
 
 Answers and notes share a little formatting beyond Markdown: underline, strikethrough, sub- and superscript, and Zotero's text and highlight colours. The agent knows it, and `zotero-cli notes create/update` take the same text, so it can also write formatted notes directly.
 

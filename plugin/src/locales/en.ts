@@ -511,6 +511,7 @@ const en = {
   "quote.jump": "Go to original message",
   "answer.copy": "Copy answer",
   "answer.saveNoteLabel": "Save as a Zotero note",
+  "answer.saveMarkdown": "Save as Markdown",
   "answer.saveNote": "Save as note",
   "answer.explainLabel": "Explain it better",
   "answer.explainTip": "Explain better: intuition first, a tiny example, then the details",
@@ -519,6 +520,9 @@ const en = {
   "answer.pages": "pp. {pages}",
   "answer.explainPrompt": "Explain that again from the intuition first, with a tiny example, then the details, in the language of your last answer.",
   // note
+  "markdown.saved": "Saved as Markdown",
+  "markdown.saveFailed": "Couldn't save Markdown: {error}",
+  "markdown.noFiles": "This library does not allow file attachments.",
   "note.saved": "Saved to note",
   "note.saveFailedShort": "Couldn't save the note",
   "note.saveFailed": "Couldn't save the note: {error}",

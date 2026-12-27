@@ -1,6 +1,7 @@
 import { readerPosition, type NoteCitation } from "../citation.ts";
 import { mdToTree, walk } from "../ui/markdown.ts";
 import { parseZoteroURI } from "./open.ts";
+import { formatOf, matchesFormat, parsePassage } from "./links.ts";
 import { resolveQuote } from "./passages.ts";
 
 /** Resolve once per distinct citation. Newly opened readers are temporary, with no navigation or annotations. */
@@ -15,8 +16,9 @@ export async function noteCitations(win: any, markdown: string): Promise<Map<str
         const ref = parseZoteroURI(href);
         if (!ref?.attachmentKey) continue;
         const att = Zotero.Items.getByLibraryAndKey(ref.libraryID, ref.attachmentKey);
-        if (!att || att.deleted || !["application/pdf", "application/epub+zip", "text/html", "application/xhtml+xml"].includes(att.attachmentContentType)) continue;
-        let position = ref.position ?? null;
+        const format = formatOf(att);
+        if (!format || format === "md" || att.deleted || att.parentItem?.deleted || !matchesFormat(parsePassage(href)!, format)) continue;
+        let position = ref.quote ? null : ref.position ?? null;
         let annotationKey: string | undefined;
         let pageLabel = ref.page;
         if (ref.annotationKey) {
@@ -42,7 +44,7 @@ export async function noteCitations(win: any, markdown: string): Promise<Map<str
           }
           if (!reader) continue;
           readers.set(att.id, reader);
-          position = await resolveQuote(reader, att.attachmentContentType === "application/pdf", ref.page, ref.quote);
+          position = await resolveQuote(reader, att.attachmentContentType === "application/pdf", ref.page, ref.quote, ref.position);
         }
         else if (!position && att.attachmentContentType === "application/pdf" && /^\d+$/.test(ref.page ?? "") && Number(ref.page) > 0) {
           position = { pageIndex: Number(ref.page) - 1 };

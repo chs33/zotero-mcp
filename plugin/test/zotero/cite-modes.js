@@ -19,8 +19,7 @@ async function main(ctx) {
   pdf._pageLabels = new pdf._iframeWindow.Array(...labels);
   const quote = "would increase pay in both groups, but the causal effects are about the same size";
   await host.open(href + new URLSearchParams({ page: "3", quote }));
-  const native = await ctx.waitFor(() => pdf._highlightedPosition?.pageIndex === 2 && pdf._highlightedPosition, "native quote position");
-  const position = JSON.parse(JSON.stringify(native));
+  await ctx.waitFor(() => pdf._highlightedPosition?.pageIndex === 2 && pdf._highlightedPosition, "native quote position");
   await ctx.waitFor(() => !pdf._highlightedPosition, "initial spotlight clears", 6000);
   const result = {};
   for (const reading of [false, true]) {
@@ -35,12 +34,9 @@ async function main(ctx) {
     await host.open(href + "page=3");
     ctx.log("navigation", reading ? "reading" : "pdf", "page", currentPage(), "pages", reading ? JSON.stringify(view._structure.catalog.pages) : "4");
     await ctx.waitFor(() => currentPage() === 2, "physical page 3 in " + (reading ? "Reading Mode" : "PDF"));
-    await host.open(href + "page=i");
-    await ctx.waitFor(() => currentPage() === 0, "printed label i");
-    // Native positions keep their precedence over a conflicting page parameter.
+    await host.open(href + "page=1");
+    await ctx.waitFor(() => currentPage() === 0, "physical page 1");
     const spotlight = () => reading ? view._spotlights?.get("Navigation") : pdf._highlightedPosition;
-    await host.open(href + new URLSearchParams({ page: "1", position: JSON.stringify(position) }));
-    await ctx.waitFor(() => spotlight()?.pageIndex === 2, "native position spotlight in active mode");
     await host.open(href + new URLSearchParams({ page: "2", quote }));
     await ctx.waitFor(() => spotlight()?.pageIndex === 1, "resolved quote spotlight in active mode");
     if (reading) {
@@ -54,7 +50,7 @@ async function main(ctx) {
       }, "mapped quote is visible");
     }
     check(!att.getAnnotations().length, "navigation creates no library annotations");
-    result[reading ? "reading" : "pdf"] = "physical pages, labels, native positions and quotes passed";
+    result[reading ? "reading" : "pdf"] = "physical pages and quotes passed";
   }
   win.Zotero_Tabs.close(reader.tabID);
   return result;

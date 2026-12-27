@@ -10,7 +10,7 @@ import { FakeSkills } from "./fake-skills.ts";
 import { paperContext } from "../scope.ts";
 import type { ChatScope } from "../types.ts";
 import type {
-  AgentRuntime, AgentSession, BackendId, BackendStatus, Catalog, ChatEvent, ContextChip, DoctorCheck, ItemHit, NoteRequest, PanelHost,
+  AgentRuntime, AgentSession, BackendId, BackendStatus, Catalog, ChatEvent, ContextChip, DoctorCheck, ItemHit, MarkdownRequest, NoteRequest, PanelHost,
   OpenTarget, PanelSettings, PermissionOption, PromptInput, SavedSession, StartOpts,
 } from "../types.ts";
 
@@ -67,6 +67,7 @@ interface Sim {
   saved: { name: string; mime: string; size: number; head: string }[];
   saveTo: string | null;
   /** What saveNote() was handed (images as their size and PNG signature), and the error it throws next (null = it works). */
+  markdownFiles: MarkdownRequest[];
   notes: { title?: string; markdown: string; scope?: ChatScope; images: ({ width: number; height: number; size: number; png: boolean } | null)[] }[];
   noteFails: string | null;
   speed: number;
@@ -312,7 +313,7 @@ export class FakeHost implements PanelHost {
     this._locale = o.locale ?? "en-US";
     this.settings.welcomed = !o.welcome;
     const sim: Sim = {
-      opened: [], prompts: [], doctorMode: o.doctor ?? "ok", searchFails: false, startFails: null, catalogFails: [], pickFolder: "/Users/you/Documents/Projects/hiring-audits/paper-notes", pickImage: { name: "kyoto-evening.jpg", dataUrl: SAMPLE_IMAGE }, image: null, preparedCwd: [], catalogDelay: o.catalogDelay ?? 120, catalogReads: 0, data: { cleared: 0, revealed: 0, resets: 0 }, nextAnswer: null, saved: [], saveTo: "/Users/you/Downloads", notes: [], noteFails: null, contextUsage: null, speed: o.speed ?? 18, writes: [], keys: {}, closed: 0,
+      opened: [], prompts: [], doctorMode: o.doctor ?? "ok", searchFails: false, startFails: null, catalogFails: [], pickFolder: "/Users/you/Documents/Projects/hiring-audits/paper-notes", pickImage: { name: "kyoto-evening.jpg", dataUrl: SAMPLE_IMAGE }, image: null, preparedCwd: [], catalogDelay: o.catalogDelay ?? 120, catalogReads: 0, data: { cleared: 0, revealed: 0, resets: 0 }, nextAnswer: null, saved: [], saveTo: "/Users/you/Downloads", notes: [], markdownFiles: [], noteFails: null, contextUsage: null, speed: o.speed ?? 18, writes: [], keys: {}, closed: 0,
       catalogs: { ...CATALOGS, ...(o.bigPi ? { pi: bigPiCatalog() } : {}) },
       statuses: [
         { id: "claude-code", label: "Claude Code", available: true, account: "Claude Max" },
@@ -487,6 +488,12 @@ export class FakeHost implements PanelHost {
     const head = typeof data === "string" ? data.slice(0, 200) : Array.from(data.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
     this.sim.saved.push({ name, mime, size: data.length, head });
     return this.sim.saveTo ? `${this.sim.saveTo}/${name}` : null;
+  }
+  async saveMarkdown(n: MarkdownRequest) {
+    if (this.sim.noteFails) throw new Error(this.sim.noteFails);
+    this.sim.markdownFiles.push(n);
+    const key = `FILE${String(this.sim.markdownFiles.length).padStart(4, "0")}`;
+    return { attachmentKey: key, uri: `zotero://open/library/items/${key}` };
   }
   async saveNote(n: NoteRequest) {
     await sleep(this.sim.speed ? 150 : 0);

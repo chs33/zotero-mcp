@@ -1,12 +1,12 @@
 // Resolve quotes in the reader's own text, then let Zotero serialize/navigate native positions.
 import { readerPosition, type ReaderPosition } from "../citation.ts";
-import { findQuote, fold, rangeRects } from "./quote.ts";
+import { pdfMatch, fold, rangeRects } from "./quote.ts";
 
 /** A full quote only: a repeated passage must not silently pick the first occurrence. */
 export function uniqueTextRange(root: Element, quote: string): Range | "ambiguous" | null {
   const needle = fold(quote);
-  if (needle.length < 16) return null;
-  const doc = root.ownerDocument;
+  if (!needle) return null;
+  const doc = root.ownerDocument!;
   const walker = doc.createTreeWalker(root, 4); // SHOW_TEXT (also works across Gecko compartments)
   const nodes: { node: Text; text: string; start: number }[] = [];
   let total = 0;
@@ -52,34 +52,52 @@ export async function nativeView(reader: any, pdf: boolean): Promise<any> {
   return null;
 }
 
-export async function resolveQuote(reader: any, pdf: boolean, page: string | undefined, quote: string): Promise<ReaderPosition | null> {
+export async function resolveQuote(reader: any, pdf: boolean, page: string | undefined, quote: string, hint?: ReaderPosition): Promise<ReaderPosition | null> {
   const view = await nativeView(reader, pdf);
   if (!view) return null;
   if (pdf) {
-    // Citation page= is a physical 1-based page, matching zotero-cli read and Zotero's protocol handler.
-    let index = /^\d+$/.test(page ?? "") ? Number(page) - 1 : 0;
-    if (page && !/^\d+$/.test(page)) {
-      await view._pageLabelsPromise;
-      index = Array.from(view._pageLabels ?? []).indexOf(page);
-    }
-    index = Math.max(0, index);
+    const index = Number(page) - 1;
+    if (!Number.isSafeInteger(index) || index < 0) return null;
     const count = view._iframeWindow?.PDFViewerApplication?.pdfDocument?.numPages ?? index + 1;
+    if (index >= count) return null;
+    let neighbor: ReaderPosition | null = null;
     for (const i of [index, index - 1, index + 1]) {
       if (i < 0 || i >= count) continue;
       await view._ensureBasicPageData(i);
       const chars = Array.from<any>(view._pdfPages[i]?.chars ?? []);
-      const hit = findQuote(chars, quote);
-      if (hit) return { pageIndex: i, rects: rangeRects(chars, hit[0], hit[1]) };
+      const hit = pdfMatch(chars, quote);
+      if (hit === "ambiguous" || (hit && neighbor)) return null;
+      if (!hit) continue;
+      neighbor = { pageIndex: i, rects: rangeRects(chars, hit[0], hit[1]) };
+      if (i === index) return neighbor;
     }
-    return null;
+    return neighbor;
   }
-  let found: Range | null = null;
-  // EPUB roots include detached chapters, not just the chapter visible on screen.
-  for (const root of Array.from<Element>(view._getRoots(true))) {
-    if (!root) continue;
-    const range = uniqueTextRange(root, quote);
-    if (range === "ambiguous" || (range && found)) return null;
-    if (range) found = range;
+
+  const roots = Array.from<Element>(view._getRoots(true)).filter(Boolean);
+  const search = (elements: Element[]) => {
+    let found: Range | null = null;
+    for (const root of elements) {
+      const range = uniqueTextRange(root, quote);
+      if (range === "ambiguous" || (range && found)) return "ambiguous";
+      if (range) found = range;
+    }
+    return found;
+  };
+  // Native hints can go stale. Never jump to a broad element without checking its words.
+  if (hint && "type" in hint) {
+    try {
+      if (hint.type === "FragmentSelector") {
+        const range = view.getRange(hint.value);
+        if (range && fold(range.toString()) === fold(quote)) return hint;
+      } else if (hint.type === "CssSelector") {
+        const elements = roots.flatMap(root => Array.from(root.querySelectorAll(hint.value)) as Element[]);
+        const scoped = search(elements);
+        if (scoped === "ambiguous") return null;
+        if (scoped) return readerPosition(view.toSelector(scoped));
+      }
+    } catch { /* Invalid or stale hint. Search the whole document below. */ }
   }
-  return found ? readerPosition(view.toSelector(found)) : null;
+  const found = search(roots);
+  return found && found !== "ambiguous" ? readerPosition(view.toSelector(found)) : null;
 }

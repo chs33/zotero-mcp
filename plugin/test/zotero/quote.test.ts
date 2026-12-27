@@ -24,8 +24,8 @@ const PAGE = page([
   "views. This gap is uniform across occupations.",
 ]);
 
-test("fold drops spacing, punctuation, case, ligatures, accents and quote styles", () => {
-  assert.equal(fold("“Ｆirst”  ﬁeld-work, Café!"), "firstfieldworkcafe");
+test("fold preserves significant punctuation and normalizes typography", () => {
+  assert.equal(fold("“Ｆirst”  ﬁeld-work, Café!"), '"first"field-work,cafe\u0301!');
 });
 
 test("a quote across a hyphenated line break, with curly quotes and a ligature on the page", () => {
@@ -34,18 +34,11 @@ test("a quote across a hyphenated line break, with curly quotes and a ligature o
   assert.equal(text(PAGE, hit), "white-soundingnamesre-ceived50percentmorecallbacksfor“ﬁrst”inter-views");
 });
 
-test("falls back to the quote's first words, then its last words", () => {
-  const first = findQuote(PAGE, "Applicants with white-sounding names received 50 percent more ... and a made up ending nobody wrote here");
-  assert.ok(first);
-  assert.ok(text(PAGE, first).startsWith("Applicants"));
-  const last = findQuote(PAGE, "a beginning the agent made up entirely, inter- views. This gap is uniform across occupations.");
-  assert.ok(last);
-  assert.equal(text(PAGE, last), "inter-views.Thisgapisuniformacrossoccupations");
-});
-
-test("no match, or a quote too short to be specific, is null", () => {
-  assert.equal(findQuote(PAGE, "results were not significant at all in this study"), null);
-  assert.equal(findQuote(PAGE, "the gap"), null);
+test("only a complete, unambiguous quote may flash", () => {
+  assert.equal(findQuote(PAGE, "Applicants with white-sounding names received 50 percent more ... and a made up ending nobody wrote here"), null);
+  assert.equal(findQuote(PAGE, "a beginning the agent made up entirely, inter- views. This gap is uniform across occupations."), null);
+  assert.equal(findQuote(page(["duplicate", "duplicate"]), "duplicate"), null);
+  assert.equal(findQuote(page(["result +5"]), "result −5"), null);
   assert.equal(findQuote([], "anything at all that is long enough"), null);
 });
 

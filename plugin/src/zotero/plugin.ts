@@ -33,7 +33,13 @@ class ChatPlugin {
     this.timing.startupMs = Date.now() - t0;
     const first = Zotero.getMainWindow();
     // The harness hook (loads the script named by ZMC_TEST_SCRIPT) exists in dev builds only: the released plugin has no such door.
-    if (__TEST_HOOKS__ && first) await maybeRunTestScript(this, first);
+    if (__TEST_HOOKS__ && first) {
+      // Zotero starts plugins serially. A cross-plugin test must release startup
+      // so Scholar Sketch can register its Markdown file handler.
+      const test = maybeRunTestScript(this, first);
+      if (Services.env.get("ZMC_TEST_SCHOLAR_SKETCH")) void test.catch(e => Zotero.logError(e));
+      else await test;
+    }
   }
 
   /** panel.js is a second bundle, read on first use (the panel, or Translate) so that Zotero's startup pays only for the container and button. */

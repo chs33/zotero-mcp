@@ -25,7 +25,7 @@ const suites = [
   ["skills", ["--mock-agent", ...welcomed]], // skills and prompts: lazy scan, import through the real host, sync into the chat folder, /name as a plain message // the reader's Translate: nothing loads until pressed, the answer streams into Zotero's own popup, the chat is untouched
   ["refit", []], // a fixed zoom that the open panel would push out of the view becomes page-width
   ["cite", ["--mock-agent"]], // a quote link flashes the sentence in the reader
-  ["cite-formats", []], // PDF, EPUB and HTML: chat passage -> saved native note -> same passage
+  ["cite-formats", []], // PDF, EPUB and HTML: same passage in chat, native notes and stored Markdown
   ["cite-modes", ["--long-pdf"]], // enough text to scroll between physical pages in Reading Mode
   ["welcome", ["--mock-agent"]],
   ["agent", []], // the real bridge's handshake: no prompt, no tokens

@@ -1,6 +1,6 @@
 // The pieces inside one assistant message: text, thinking, tool steps, plan, permission. Each is a small view
 // with `update(seg, ctx)`, patched in place as events arrive.
-import type { ChatScope, NoteRequest, PermissionOption, SavedNote, ToolKind, ZoteroRef } from "../types.ts";
+import type { ChatScope, NoteRequest, PermissionOption, SavedMarkdown, SavedNote, ToolKind, ZoteroRef } from "../types.ts";
 import type { AssistantMessage, Block, PlanEntry } from "./transcript.ts";
 import { MdView, pretty } from "./mdview.ts";
 import { h, icon, setKids, unwrapTicks } from "./dom.ts";
@@ -23,8 +23,8 @@ export interface MsgActions {
   saveNote(note: NoteRequest): Promise<SavedNote>;
   /** Capture the message's subject before asynchronous diagram rendering/export. */
   noteScope?(): ChatScope;
-  /** The answer `assistantId` as a Zotero note: its question is the title, each diagram an image. */
-  saveAnswer(assistantId: string): Promise<SavedNote>;
+  /** Save this answer as a native note or a Markdown attachment in the conversation's scope. */
+  saveAnswer(assistantId: string, format: "note" | "markdown"): Promise<SavedNote | SavedMarkdown>;
   /** Ask the last answer again, intuition first. */
   explain(): void;
 }

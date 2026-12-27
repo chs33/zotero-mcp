@@ -1495,6 +1495,9 @@ def extract_file(
             return extract_pdf(path, max_pages=max_pages, reuse=reuse)
         if kind == "html":
             return extract_html(path)
+        if path.suffix.lower() == ".epub":
+            from .epub_utils import extract_epub_text
+            return _doc_from_pages([extract_epub_text(path)], page_count=1, source="text")
         return extract_text_file(path)
     except Exception as exc:
         logger.warning("Extraction failed for %s: %s", path.name, exc)

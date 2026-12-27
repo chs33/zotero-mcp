@@ -511,6 +511,7 @@ const zhHant: Catalog = {
   "quote.jump": "前往原始訊息",
   "answer.copy": "複製回答",
   "answer.saveNoteLabel": "儲存為 Zotero 筆記",
+  "answer.saveMarkdown": "儲存為 Markdown",
   "answer.saveNote": "儲存為筆記",
   "answer.explainLabel": "解釋得更清楚",
   "answer.explainTip": "解釋得更清楚：先講直覺，再舉個小例子，最後講細節",
@@ -519,6 +520,9 @@ const zhHant: Catalog = {
   "answer.pages": "第 {pages} 頁",
   "answer.explainPrompt": "請從直覺講起，重新解釋一次：先舉一個小例子，再講細節。請使用您上一則回答的語言。",
   // note
+  "markdown.saved": "已儲存為 Markdown",
+  "markdown.saveFailed": "無法儲存為 Markdown：{error}",
+  "markdown.noFiles": "此文獻庫不允許新增檔案附件。",
   "note.saved": "已儲存到筆記",
   "note.saveFailedShort": "無法儲存筆記",
   "note.saveFailed": "無法儲存筆記：{error}",

@@ -37,11 +37,11 @@ export const CHAT_STYLES = `
 .zmc .chip--sm:hover { color: var(--ink); border-color: var(--rule-strong); }
 .zmc .parts { display: flex; flex-direction: column; gap: var(--s3); } .zmc .parts:empty { display: none; }
 .zmc .foot { margin-top: var(--s1); }
-.zmc .foot__row { display: flex; align-items: center; gap: var(--s2); min-height: var(--h-sm); }
+.zmc .foot__row { display: flex; align-items: center; gap: var(--s2); min-height: var(--h-sm); flex-wrap: wrap; }
 .zmc .branch-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); font-size: var(--fs-2); }
 .zmc .branch-actions span { flex-basis: 100%; }
 .zmc .foot__fill { flex: 1; }
-.zmc .foot__acts { display: inline-flex; margin-right: calc(-1 * var(--s1)); }
+.zmc .foot__acts { display: inline-flex; margin-left: auto; margin-right: calc(-1 * var(--s1)); }
 .zmc .foot__usage { font-size: var(--fs-1); color: var(--ink-muted); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--ease); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zmc :is(.msg:hover, .msg:focus-within) .foot__usage { opacity: 1; }
 @media (hover: none) { .zmc .foot__usage { opacity: 1; } }

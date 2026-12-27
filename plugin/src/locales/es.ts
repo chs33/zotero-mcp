@@ -511,6 +511,7 @@ const es: Catalog = {
   "quote.jump": "Ir al mensaje original",
   "answer.copy": "Copiar respuesta",
   "answer.saveNoteLabel": "Guardar como nota de Zotero",
+  "answer.saveMarkdown": "Guardar como Markdown",
   "answer.saveNote": "Guardar como nota",
   "answer.explainLabel": "Explicarlo mejor",
   "answer.explainTip": "Explicar mejor: primero la intuición, un ejemplo mínimo y luego los detalles",
@@ -519,6 +520,9 @@ const es: Catalog = {
   "answer.pages": "pp. {pages}",
   "answer.explainPrompt": "Explícalo de nuevo empezando por la intuición, con un ejemplo mínimo y luego los detalles, en el idioma de tu última respuesta.",
   // note
+  "markdown.saved": "Guardado como Markdown",
+  "markdown.saveFailed": "No se pudo guardar como Markdown: {error}",
+  "markdown.noFiles": "Esta biblioteca no permite adjuntar archivos.",
   "note.saved": "Guardado en la nota",
   "note.saveFailedShort": "No se pudo guardar la nota",
   "note.saveFailed": "No se pudo guardar la nota: {error}",

@@ -74,7 +74,7 @@ export function parseZoteroUri(uri: string): ZoteroLink | null {
   const params = new URLSearchParams(q);
   const pg = Number(params.get("page"));
   const ann = params.get("annotation");
-  const quote = params.get("quote")?.trim().slice(0, 500);
+  const quote = params.get("quote")?.trim().slice(0, 1500);
   return {
     libraryID: m[3] ? Number(m[3]) : 1,
     itemKey: (m[4] as string).toUpperCase(),

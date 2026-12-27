@@ -127,11 +127,14 @@ class Panel {
       saveFile: (n, d, m) => host.saveFile(n, d, m),
       noteScope: () => this.chat.scope,
       saveNote: (n) => host.saveNote({ ...n, scope: n.scope ?? this.chat.scope }),
-      saveAnswer: async (id) => {
+      saveAnswer: async (id, format) => {
         const m = this.chat.tr.messages.find((x) => x.id === id);
         if (m?.role !== "assistant") throw new Error(t("chat.answerGone"));
         const scope = this.chat.scope;
-        return host.saveNote({ ...await answerNote(answerText(m), promptFor(this.chat.tr, id)?.text), scope });
+        const markdown = answerText(m);
+        const title = promptFor(this.chat.tr, id)?.text;
+        if (format === "markdown") return host.saveMarkdown({ markdown, title, scope });
+        return host.saveNote({ ...await answerNote(markdown, title), scope });
       },
       explain: () => this.send(t("answer.explainPrompt"), false), // the last answer again, the way a good teacher would start
     }, q => this.composer.addQuote(q));

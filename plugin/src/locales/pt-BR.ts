@@ -511,6 +511,7 @@ const ptBR: Catalog = {
   "quote.jump": "Ir para a mensagem original",
   "answer.copy": "Copiar resposta",
   "answer.saveNoteLabel": "Salvar como nota do Zotero",
+  "answer.saveMarkdown": "Salvar como Markdown",
   "answer.saveNote": "Salvar como nota",
   "answer.explainLabel": "Explicar melhor",
   "answer.explainTip": "Explicar melhor: primeiro a intuição, um exemplo bem simples e depois os detalhes",
@@ -519,6 +520,9 @@ const ptBR: Catalog = {
   "answer.pages": "pp. {pages}",
   "answer.explainPrompt": "Explique isso de novo começando pela intuição, com um exemplo bem simples e depois os detalhes, no idioma da sua última resposta.",
   // note
+  "markdown.saved": "Salvo como Markdown",
+  "markdown.saveFailed": "Não foi possível salvar como Markdown: {error}",
+  "markdown.noFiles": "Esta biblioteca não permite anexar arquivos.",
   "note.saved": "Salvo na nota",
   "note.saveFailedShort": "Não foi possível salvar a nota",
   "note.saveFailed": "Não foi possível salvar a nota: {error}",

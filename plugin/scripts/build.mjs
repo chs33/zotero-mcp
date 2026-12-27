@@ -47,5 +47,6 @@ const panelCSS = {
 await build({ ...common, entryPoints: [join(root, "src", "zotero", "panel.ts")], outfile: join(out, "panel.js"), globalName: "ZoteroChatPanel", plugins: common.minify ? [panelCSS] : [] });
 
 const xpi = join(root, "dist", `${addon.slug}.xpi`);
-execFileSync("zip", ["-9", "-q", "-r", xpi, "."], { cwd: out });
+// Omit local timestamps and user/group extra fields from the distributed package.
+execFileSync("zip", ["-X", "-9", "-q", "-r", xpi, "."], { cwd: out });
 console.log(`built ${xpi}`);

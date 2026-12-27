@@ -464,6 +464,30 @@ def _read_spine(archive: zipfile.ZipFile) -> list[str]:
     ]
 
 
+def extract_epub_text(path) -> str:
+    """Visible spine text for attachment-key retrieval. Never decode the ZIP as text."""
+    from bs4 import BeautifulSoup
+    from urllib.parse import unquote
+
+    parts = []
+    with zipfile.ZipFile(path) as archive:
+        budget = 128 * 1024 * 1024
+        if sum(info.file_size for info in archive.infolist() if info.filename.endswith((".opf", ".xml"))) > 8 * 1024 * 1024:
+            raise ValueError("EPUB package metadata too large")
+        for name in _read_spine(archive):
+            info = archive.getinfo(unquote(name))
+            budget -= info.file_size
+            if budget < 0 or info.file_size > 32 * 1024 * 1024:
+                raise ValueError("EPUB spine too large")
+            doc = BeautifulSoup(archive.read(info), "html.parser", from_encoding="utf-8")
+            for tag in doc.select("script, style, head, noscript, [hidden], [aria-hidden=true]"):
+                tag.decompose()
+            for tag in doc.select("p, div, h1, h2, h3, li, br, tr"):
+                tag.insert_before("\n")
+            parts.append((doc.body or doc).get_text().strip())
+    return "\n\n".join(parts)
+
+
 class EpubBook:
     """An EPUB's spine, each document parsed the first time it is searched.
 

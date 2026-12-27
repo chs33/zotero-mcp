@@ -2,9 +2,10 @@
 import type { ContextChip, ZoteroRef } from "../types.ts";
 import { CONTEXT_TAG } from "../agent/index.ts";
 import { repeatLine } from "../ui/economy.ts";
+import { formatOf } from "./links.ts";
 import { uriFor } from "./open.ts";
 
-const format = (att: any) => ({ "application/pdf": "PDF", "application/epub+zip": "EPUB", "text/html": "HTML", "application/xhtml+xml": "HTML" })[att?.attachmentContentType as string] ?? "document";
+const format = (att: any) => formatOf(att) === "md" ? "Markdown" : ({ "application/pdf": "PDF", "application/epub+zip": "EPUB", "text/html": "HTML", "application/xhtml+xml": "HTML" })[att?.attachmentContentType as string] ?? "document";
 
 /** The block's own tag, opening or closing, however it is spelled. */
 const TAG = new RegExp(`<\\s*/?\\s*${CONTEXT_TAG}\\b(?:[^>\\n]{0,80}>)?`, "gi");
@@ -17,7 +18,7 @@ function itemLine(ref: ZoteroRef): string {
   if (!item) return "";
   const attachments = (item.isRegularItem() ? item.getAttachments() : [])
     .map((id: number) => Zotero.Items.get(id))
-    .filter((a: any) => ["application/pdf", "application/epub+zip", "text/html", "application/xhtml+xml"].includes(a?.attachmentContentType))
+    .filter((a: any) => formatOf(a))
     .map((a: any) => `${format(a)} attachment ${a.key}`);
   return `"${item.getDisplayTitle()}" · item ${item.key}${attachments.length ? ` · ${attachments.join(", ")}` : ""}${libLabel(ref)}`;
 }
@@ -39,7 +40,7 @@ export function describeContext(chips: ContextChip[]): { text: string; images: {
       }
       case "selection":
         focus.push(`- selected text${page(c.ref) ? ` (${page(c.ref)})` : ""}: ${quote(c.text ?? "")}`);
-        if (c.ref.position && c.ref.attachmentKey) focus.push(`  Citation target: ${uriFor(c.ref)}`);
+        if (c.text && c.ref.attachmentKey) focus.push(`  Citation target: ${uriFor(c.ref, c.text)}`);
         break;
       case "area":
         // an area annotation, or the whole page ("This page" in the + popup, no annotation)

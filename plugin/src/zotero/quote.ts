@@ -11,36 +11,31 @@ export interface PdfChar {
   ignorable?: boolean;
 }
 
-/** Letters and digits only, lowercased, ligatures and accents folded: spacing, hyphenation, punctuation
- *  and quote styles never decide a match, so text copied from another extractor still finds its place. */
-export const fold = (s: string): string => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Match whole passages. Keep punctuation (especially mathematical signs) significant. */
+export const fold = (s: string): string => s.normalize("NFKD").toLowerCase()
+  .replace(/[\s\u00ad]+/gu, "").replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
 
-/** Under this many folded characters (about three words) a match is not specific enough to show. */
-const MIN = 16;
-/** The fallbacks when the whole quote is not on the page: its first, then its last, this many words. */
-const PART = 8;
-
-/** The quote's [first, last] char index on the page (inclusive), or null. */
-export function findQuote(chars: ArrayLike<PdfChar>, quote: string): [number, number] | null {
+export function pdfMatch(chars: ArrayLike<PdfChar>, quote: string): [number, number] | "ambiguous" | null {
+  const needle = fold(quote);
+  if (!needle) return null;
   let text = "";
-  const at: number[] = []; // folded code unit -> char index
+  const at: number[] = [];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i]!;
-    if (ch.ignorable) continue;
+    if (ch.ignorable || (ch.lineBreakAfter && ch.c === "-" && /\p{L}$/u.test(text) && /^\p{L}/u.test(chars[i + 1]?.c || ""))) continue;
     const f = fold(ch.c ?? "");
     text += f;
     for (let k = 0; k < f.length; k++) at.push(i);
   }
-  const words = quote.split(/\s+/).filter((w) => fold(w));
-  const tried = new Set<string>();
-  for (const part of [words, words.slice(0, PART), words.slice(-PART)]) {
-    const needle = fold(part.join(""));
-    if (needle.length < MIN || tried.has(needle)) continue;
-    tried.add(needle);
-    const pos = text.indexOf(needle);
-    if (pos >= 0) return [at[pos]!, at[pos + needle.length - 1]!];
-  }
-  return null;
+  const pos = text.indexOf(needle);
+  if (pos < 0) return null;
+  if (text.indexOf(needle, pos + 1) >= 0) return "ambiguous";
+  return [at[pos]!, at[pos + needle.length - 1]!];
+}
+
+export function findQuote(chars: ArrayLike<PdfChar>, quote: string): [number, number] | null {
+  const result = pdfMatch(chars, quote);
+  return result === "ambiguous" ? null : result;
 }
 
 const norm = (r: ArrayLike<number>): number[] =>

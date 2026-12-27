@@ -511,6 +511,7 @@ const ja: Catalog = {
   "quote.jump": "元のメッセージに移動",
   "answer.copy": "回答をコピー",
   "answer.saveNoteLabel": "Zotero のメモとして保存",
+  "answer.saveMarkdown": "Markdown として保存",
   "answer.saveNote": "メモとして保存",
   "answer.explainLabel": "もっとわかりやすく説明",
   "answer.explainTip": "わかりやすく説明：まず直感、次に簡単な例、最後に詳細",
@@ -519,6 +520,9 @@ const ja: Catalog = {
   "answer.pages": "pp. {pages}",
   "answer.explainPrompt": "まず直感的な説明から始め、簡単な例を挙げてから詳細に入る形で、もう一度説明してください。直前の回答と同じ言語でお願いします。",
   // note
+  "markdown.saved": "Markdown として保存しました",
+  "markdown.saveFailed": "Markdown として保存できませんでした: {error}",
+  "markdown.noFiles": "このライブラリにはファイルを添付できません。",
   "note.saved": "メモに保存しました",
   "note.saveFailedShort": "メモを保存できませんでした",
   "note.saveFailed": "メモを保存できませんでした：{error}",

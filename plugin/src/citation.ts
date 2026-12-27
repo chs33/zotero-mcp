@@ -8,7 +8,7 @@ export type ReaderPosition =
   | TextPosition;
 
 const integer = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
-const short = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 8192 && !/[\u0000-\u001f]/.test(s);
+const short = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 8192 && !/[\u0000-\u001f\u007f]/.test(s);
 
 /** Copy only supported fields; never pass arbitrary agent JSON into the reader. */
 export function readerPosition(value: unknown): ReaderPosition | null {
@@ -40,12 +40,7 @@ export function readerPosition(value: unknown): ReaderPosition | null {
   return null;
 }
 
-export function positionFromParams(params: URLSearchParams): ReaderPosition | null {
-  const raw = params.get("position");
-  if (raw !== null) {
-    if (raw.length > 64000) return null;
-    try { return readerPosition(JSON.parse(raw)); } catch { return null; }
-  }
+export function positionFromParams(params: { get(key: string): string | undefined | null }): ReaderPosition | null {
   const cfi = params.get("cfi"), sel = params.get("sel");
   return cfi ? readerPosition({ type: "FragmentSelector", conformsTo: EPUB_CFI, value: cfi })
     : sel ? readerPosition({ type: "CssSelector", value: sel }) : null;

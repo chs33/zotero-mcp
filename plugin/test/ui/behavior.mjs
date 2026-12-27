@@ -1822,6 +1822,29 @@ await test("at 300px a drawing keeps its labels readable and scrolls sideways, w
   await p.waitForFunction(() => window.__zmc.shadow.querySelector(".dg__fig").dataset.fade === "l");
 }, { width: 300 });
 
+await test("save as Markdown keeps the answer source and opens the stored file", async (p) => {
+  const source = "**Evidence** [p. 2](zotero://open-pdf/library/items/PDF12345?page=2&quote=example)\n\n```mermaid\ngraph TD\n A-->B\n```";
+  await sim(p, text => { window.__zmc.sim.nextAnswer = text; }, source);
+  await send(p, "Explain the graph");
+  await done(p);
+  const save = p.locator('button[aria-label="Save as Markdown"]');
+  await save.click();
+  await p.waitForSelector(".foot .noteline");
+  const [file] = await sim(p, () => window.__zmc.sim.markdownFiles);
+  assert.equal(file.title, "Explain the graph");
+  assert.equal(file.markdown, source);
+  assert.ok(file.scope);
+  assert.equal((await sim(p, () => window.__zmc.sim.notes)).length, 0);
+  assert.match(await p.locator(".foot .noteline").innerText(), /Saved as Markdown\s*Open/);
+  await p.locator(".foot .noteline .lnk").click();
+  assert.equal((await sim(p, () => window.__zmc.sim.opened)).at(-1), "zotero://open/library/items/FILE0001");
+  await sim(p, () => { window.__zmc.sim.noteFails = "read-only library"; });
+  await save.click();
+  await p.waitForSelector(".foot .noteline--err");
+  assert.match(await p.locator(".foot .noteline").innerText(), /Couldn't save Markdown: read-only library/);
+  assert.deepEqual(await p.evaluate(OVERFLOW), []);
+}, { width: 320 });
+
 await test("save as note: the answer goes to the host with its question as the title and a PNG per drawing; the line confirms, Open selects it, a failure says why", async (p) => {
   await send(p, "draw it");
   await done(p);

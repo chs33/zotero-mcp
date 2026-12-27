@@ -511,6 +511,7 @@ const zhHans: Catalog = {
   "quote.jump": "跳转到原消息",
   "answer.copy": "复制回答",
   "answer.saveNoteLabel": "保存为 Zotero 笔记",
+  "answer.saveMarkdown": "保存为 Markdown",
   "answer.saveNote": "保存为笔记",
   "answer.explainLabel": "解释得更清楚",
   "answer.explainTip": "解释得更清楚：先讲直觉，再举个小例子，最后讲细节",
@@ -519,6 +520,9 @@ const zhHans: Catalog = {
   "answer.pages": "第 {pages} 页",
   "answer.explainPrompt": "请从直觉讲起，重新解释一遍：先举一个小例子，再讲细节。请使用您上一条回答的语言。",
   // note
+  "markdown.saved": "已保存为 Markdown",
+  "markdown.saveFailed": "无法保存为 Markdown：{error}",
+  "markdown.noFiles": "此文献库不允许添加文件附件。",
   "note.saved": "已保存到笔记",
   "note.saveFailedShort": "无法保存笔记",
   "note.saveFailed": "无法保存笔记：{error}",

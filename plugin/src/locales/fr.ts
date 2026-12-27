@@ -511,6 +511,7 @@ const fr: Catalog = {
   "quote.jump": "Aller au message d’origine",
   "answer.copy": "Copier la réponse",
   "answer.saveNoteLabel": "Enregistrer comme note Zotero",
+  "answer.saveMarkdown": "Enregistrer en Markdown",
   "answer.saveNote": "Enregistrer en note",
   "answer.explainLabel": "Mieux l'expliquer",
   "answer.explainTip": "Mieux expliquer : l'intuition d'abord, un tout petit exemple, puis les détails",
@@ -519,6 +520,9 @@ const fr: Catalog = {
   "answer.pages": "p. {pages}",
   "answer.explainPrompt": "Réexplique ça en partant d'abord de l'intuition, avec un tout petit exemple, puis les détails, dans la langue de ta dernière réponse.",
   // note
+  "markdown.saved": "Enregistré en Markdown",
+  "markdown.saveFailed": "Échec de l’enregistrement en Markdown : {error}",
+  "markdown.noFiles": "Cette bibliothèque n’autorise pas les fichiers joints.",
   "note.saved": "Enregistré dans la note",
   "note.saveFailedShort": "Impossible d'enregistrer la note",
   "note.saveFailed": "Impossible d'enregistrer la note : {error}",

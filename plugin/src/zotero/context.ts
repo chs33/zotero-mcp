@@ -136,7 +136,10 @@ export class ContextTracker {
   private signature(win: any): string {
     try {
       const reader = this.activeReader(win);
-      if (!reader) return "library";
+      if (!reader) {
+        const md = Zotero.ScholarSketch?.api?.markdown?.activePassage?.(win);
+        return md ? `md:${md.item.id}:${md.text}` : "library";
+      }
       const st = viewStats(reader);
       const picked = (reader._internalReader?._state?.selectedAnnotationIDs ?? []).join(",");
       return [reader.itemID, st?.pageIndex, st?.canCopy, picked].join("|");
@@ -179,6 +182,13 @@ export class ContextTracker {
     try {
       const reader = this.activeReader(win);
       if (reader?._item) return this.readerChips(reader);
+      const md = Zotero.ScholarSketch?.api?.markdown?.activePassage?.(win);
+      if (md?.item) {
+        const att = md.item, ref = refOf(att);
+        const chips: ContextChip[] = [{ id: `reader:${att.key}`, kind: "reader", label: contextItemLabel(att), auto: true, pinned: false, ref }];
+        if (md.text) chips.push({ id: `selection:${att.key}`, kind: "selection", label: t("chip.selection"), auto: true, pinned: false, ref, text: md.text });
+        return chips;
+      }
       return this.libraryChips(win);
     } catch {
       // Zotero's panes are not ready yet (startup) or are mid-change; the next select event asks again.

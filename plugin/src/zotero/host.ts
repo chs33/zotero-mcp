@@ -7,6 +7,7 @@ import { dropChips } from "./drop.ts";
 import { createDoctor, findCli } from "./doctor.ts";
 import * as keychain from "./keychain.ts";
 import { saveNote } from "./note.ts";
+import { saveMarkdown } from "./markdown.ts";
 import { pageChip, pageHit } from "./page.ts";
 import { createPapers } from "./paper.ts";
 import { openTarget } from "./open.ts";
@@ -152,6 +153,7 @@ export function createHost(opts: { id: string; version: string; win: any; dataDi
       return path;
     },
     saveNote: (note) => saveNote(win, context, note),
+    saveMarkdown: (answer) => saveMarkdown(win, answer),
     resumeCommand: (s) => resumeCommand(s.backend, s.cwd, s.agentSessionId),
 
     doctor,

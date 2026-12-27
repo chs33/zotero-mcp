@@ -121,7 +121,11 @@ class AssistantView {
     const text = answerText(msg);
     const copyBtn = h("button.iconbtn.iconbtn--sm", { type: "button", "aria-label": t("answer.copy"), title: t("common.copy"), disabled: text ? null : true }, icon("copy"));
     copyBtn.addEventListener("click", () => { this.actions.copy(text); flashCheck(copyBtn); });
-    const noteBtn = h("button.iconbtn.iconbtn--sm", { type: "button", "aria-label": t("answer.saveNoteLabel"), title: t("answer.saveNote"), disabled: text && !this.saving ? null : true, onclick: () => void this.saveNote() }, icon("note"));
+    const saveButton = (format: "note" | "markdown") => h("button.iconbtn.iconbtn--sm", {
+      type: "button", "aria-label": t(format === "note" ? "answer.saveNoteLabel" : "answer.saveMarkdown"),
+      title: t(format === "note" ? "answer.saveNote" : "answer.saveMarkdown"),
+      disabled: !text || this.saving, onclick: () => void this.saveAnswer(format),
+    }, icon(format));
     // The last answer only: asking again is about what was just said.
     const explainBtn = f.canRetry && text
       ? h("button.iconbtn.iconbtn--sm", { type: "button", "aria-label": t("answer.explainLabel"), title: t("answer.explainTip"), onclick: () => this.actions.explain() }, icon("bulb"))
@@ -173,19 +177,22 @@ class AssistantView {
     this.foot.className = `foot${this.sourcesOpen ? " foot--open" : ""}`;
     setKids(this.foot,
       note ? h(`div.stopnote.stopnote--${msg.stop}`, null, icon(msg.stop === "cancelled" ? "stop" : "warn"), note) : null,
-      h("div.foot__row", null, srcBtn, h("span.foot__fill"), usage ? h("span.foot__usage", null, usage) : null, h("span.foot__acts", null, copyBtn, noteBtn, explainBtn, retryBtn, branchBtn)),
+      h("div.foot__row", null, srcBtn, h("span.foot__fill"), usage ? h("span.foot__usage", null, usage) : null, h("span.foot__acts", null, copyBtn, saveButton("note"), saveButton("markdown"), explainBtn, retryBtn, branchBtn)),
       actions,
       this.note ? noteLine(this.note, (uri) => this.actions.open(uri)) : null,
       list);
   }
 
-  private async saveNote(): Promise<void> {
+  private async saveAnswer(format: "note" | "markdown"): Promise<void> {
+    if (this.saving) return;
     this.saving = true;
+    this.note = null;
     this.paintFoot(this.msg, this.flags);
-    this.note = await trySave(() => this.actions.saveAnswer(this.msg.id));
+    this.note = await trySave(() => this.actions.saveAnswer(this.msg.id, format), format === "markdown");
     this.saving = false;
     this.paintFoot(this.msg, this.flags);
-    this.announce("ok" in this.note ? t("note.saved") : t("note.saveFailedShort"));
+    if (format === "markdown") this.announce("ok" in this.note ? t("markdown.saved") : t("markdown.saveFailed", { error: this.note.err }));
+    else this.announce("ok" in this.note ? t("note.saved") : t("note.saveFailedShort"));
   }
 }
 

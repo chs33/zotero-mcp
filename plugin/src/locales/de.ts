@@ -511,6 +511,7 @@ const de: Catalog = {
   "quote.jump": "Zur ursprünglichen Nachricht",
   "answer.copy": "Antwort kopieren",
   "answer.saveNoteLabel": "Als Zotero-Notiz speichern",
+  "answer.saveMarkdown": "Als Markdown speichern",
   "answer.saveNote": "Als Notiz speichern",
   "answer.explainLabel": "Besser erklären",
   "answer.explainTip": "Besser erklären: erst die Intuition, dann ein kleines Beispiel, dann die Details",
@@ -519,6 +520,9 @@ const de: Catalog = {
   "answer.pages": "S. {pages}",
   "answer.explainPrompt": "Erklären Sie das noch einmal: zuerst die Intuition, dann ein kleines Beispiel, dann die Details, in der Sprache Ihrer letzten Antwort.",
   // note
+  "markdown.saved": "Als Markdown gespeichert",
+  "markdown.saveFailed": "Markdown konnte nicht gespeichert werden: {error}",
+  "markdown.noFiles": "Diese Bibliothek erlaubt keine Dateianhänge.",
   "note.saved": "In Notiz gespeichert",
   "note.saveFailedShort": "Die Notiz konnte nicht gespeichert werden",
   "note.saveFailed": "Die Notiz konnte nicht gespeichert werden: {error}",
