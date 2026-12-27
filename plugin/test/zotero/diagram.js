@@ -141,5 +141,15 @@ async function main(ctx) {
   await ctx.sleep(300);
   await snap("diagram-3-mermaid");
   out.mermaid = mm.map((s) => s.getAttribute("viewBox"));
+  // Streaming and reopening must agree on the boundary after a long Markdown prompt.
+  const prompt = "# Example\n" + "## Step\n\nDo this.\n\n".repeat(600) + "End of prompt.";
+  const reply = "Intro.\n\n```markdown\n" + prompt +
+    "\n```\n\nFollowing paragraph. [source](zotero://open/library/items/NOTE0001?quote=after)";
+  await say("SCENARIO:replay\n" + reply + "\nEND-REPLAY");
+  const last = $$(".msg--assistant").at(-1);
+  const code = last.querySelectorAll(".md .code pre code");
+  check(code.length === 1 && code[0].textContent === prompt, "one complete fenced prompt");
+  check(last.querySelector(".md p button.cite")?.dataset.href?.endsWith("?quote=after"), "clickable citation after fence");
+  out.longPrompt = code[0].textContent.length;
   return out;
 }

@@ -266,7 +266,8 @@ export class MdView {
   set(text: string, streaming: boolean): void {
     if (text.includes("\r")) text = text.replace(/\r\n?/g, "\n");
     this.el.classList.toggle("md--streaming", streaming);
-    if (text === this.text) return;
+    // The last streamed token may be held back until the agent finishes.
+    if (text === this.text && (streaming || !this.blocks.at(-1)?.live)) return;
     const prev = this.text;
     this.text = text;
 

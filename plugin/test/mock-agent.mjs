@@ -453,6 +453,14 @@ async function prompt(id, params) {
     for (let i = 0; i < body.length; i += 6) { if (cancelled.has(sid)) return end("cancelled"); chunk(body.slice(i, i + 6)); await sleep(text.includes("slowly") ? 60 : 8); }
     return end();
   }
+  const replay = /SCENARIO:replay\n([\s\S]+?)\nEND-REPLAY/.exec(text);
+  if (replay) {
+    for (let i = 0; i < replay[1].length; i += 317) {
+      chunk(replay[1].slice(i, i + 317));
+      await sleep(37);
+    }
+    return end();
+  }
   if (text.includes("SCENARIO:echo")) { // what arrived, for the context-economy checks
     chunk(JSON.stringify({ prompt: text, images, brief: s?.brief ?? null }));
     return end();

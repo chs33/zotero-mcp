@@ -9,6 +9,8 @@
 //            subset Zotero notes have and markdown lacks: <u> <s> <del> <sub> <sup> <mark> and <span style="color: …;
 //            background-color: …"> with a palette name or a hex colour (FORMAT_TAGS); any other attribute is dropped
 //   tags and attributes come from the allow-lists below, enforced again by the DOM builder
+import { decodeEntities } from "./entities.ts";
+export { decodeEntities };
 import { Marked } from "marked";
 import type { Token, Tokens } from "marked";
 import type { Key } from "../i18n.ts";
@@ -94,19 +96,6 @@ export function citeTitle(href: string, label = ""): string {
 /** The link without its `quote`: the sources fold opens the page, it lists several. */
 const withoutQuote = (href: string): string => href.replace(/([?&])quote=[^&#]*&?/, "$1").replace(/[?&]$/, "");
 
-// ───────────────────────────── entities ─────────────────────────────
-
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…" };
-/** marked leaves entities in text tokens as written (HTML output would have decoded them); decode the few we know. */
-export function decodeEntities(s: string): string {
-  if (!s.includes("&")) return s;
-  return s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,8}));/gi, (all, dec, hex, name) => {
-    if (name) return NAMED[String(name).toLowerCase()] ?? all;
-    const cp = dec ? Number(dec) : parseInt(hex, 16);
-    if (!(cp >= 32 && cp <= 0x10ffff) || (cp >= 0xd800 && cp <= 0xdfff)) return all;
-    return String.fromCodePoint(cp);
-  });
-}
 
 // ───────────────────────────── colours and the formatting subset ─────────────────────────────
 
@@ -283,30 +272,51 @@ const marked = new Marked({
 
 const plainParagraph = (src: string): Token => ({ type: "paragraph", raw: src, text: src, tokens: [{ type: "text", raw: src, text: src }] }) as Tokens.Paragraph;
 
-/** Pieces of at most CHUNK characters that concatenate back to `src`, cut at blank lines where possible. */
+/** Limit inline parsing work without cutting a literal fence in two. A closing
+ * fence starting a new piece would swallow the prose and citations after it.
+ * Fenced bodies bypass marked's inline emphasis parser, even while streaming. */
 function chunks(src: string): string[] {
   if (src.length <= CHUNK) return [src];
   const out: string[] = [];
   let pos = 0;
-  while (pos < src.length) {
-    let end = Math.min(pos + CHUNK, src.length);
-    if (end < src.length) {
+  function prose(until: number) {
+    while (until - pos > CHUNK) {
+      let end = pos + CHUNK;
       const win = src.slice(pos, end);
       let cut = win.lastIndexOf("\n\n");
       if (cut > 0) { cut += 2; while (win[cut] === "\n") cut++; }
       else if ((cut = win.lastIndexOf("\n")) > 0) cut += 1;
       else if ((cut = win.lastIndexOf(" ")) > 0) cut += 1;
       end = pos + (cut > 0 ? cut : win.length);
+      out.push(src.slice(pos, end));
+      pos = end;
     }
-    out.push(src.slice(pos, end));
-    pos = end;
+    if (pos < until) out.push(src.slice(pos, until));
+    pos = until;
   }
+
+  let marker = "";
+  for (const match of src.matchAll(/^ {0,3}(`{3,}|~{3,})([^\n]*)/gm)) {
+    const run = match[1]!, rest = match[2]!;
+    if (!marker) {
+      if (run[0] === "`" && rest.includes("`")) continue;
+      prose(match.index);
+      marker = run;
+    } else if (run.startsWith(marker) && !rest.trim()) {
+      const end = Math.min(src.length, match.index + match[0].length + 1);
+      out.push(src.slice(pos, end));
+      pos = end;
+      marker = "";
+    }
+  }
+  if (marker) out.push(src.slice(pos)); // a fence still streaming in
+  else prose(src.length);
   return out;
 }
 
 /**
  * Block tokens of `src`. marked's emphasis matching is quadratic on hostile input (a few thousand
- * unmatched delimiters take seconds), so text is lexed in pieces of CHUNK characters under a time
+ * unmatched delimiters take seconds), so prose is lexed in pieces of CHUNK characters under a time
  * budget; what does not fit is shown as plain paragraphs. Normal replies are one piece. A throw from
  * marked also becomes a plain paragraph. The tokens' raw text always adds up to `src`.
  */

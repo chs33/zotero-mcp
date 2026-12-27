@@ -126,9 +126,43 @@ async function main(ctx) {
     await ctx.waitFor(() => mdTab.querySelector(".zotero-markdown-preview-inner strong"), "Markdown source rendered");
     await host.open(mdLink);
     await ctx.waitFor(() => mdTab.querySelector(".zmd-passage-overlay"), "preview highlights formatted Markdown");
+    mdTab.querySelector('[data-action="mode-toggle"]').click();
+    (await ctx.waitFor(() => mdTab.querySelector('[data-mode="live"]'), "restore Live mode")).click();
     win.Zotero_Tabs.close(win.Zotero_Tabs.selectedID);
     await ctx.waitFor(() => !mdTab.isConnected, "Markdown source tab closed");
     ctx.log("chat and protocol highlighted Markdown");
+
+    const drawing = '```svg\n<svg viewBox="0 0 50 32"><path d="M1 2 H8" stroke="accent"/></svg>\n```';
+    const pasted = await host.saveMarkdown({ scope, markdown: "Pasted link\n\n" + mdLink + "\n\n" + drawing });
+    await host.open(pasted.uri);
+    const pastedID = win.Zotero_Tabs.selectedID;
+    const pastedTab = await ctx.waitFor(() => win.document.querySelector(".zotero-markdown-tab-content"), "pasted note");
+    pastedTab.querySelector('[data-action="mode-toggle"]').click();
+    (await ctx.waitFor(() => pastedTab.querySelector('[data-mode="live"]'), "Live mode")).click();
+    const frame = () => pastedTab.querySelector(".zmd-codemirror-iframe")?.contentDocument;
+    await ctx.waitFor(() => frame()?.querySelector(".zmd-lp-mermaid img")?.naturalWidth, "static SVG in Live mode");
+    const plain = await ctx.waitFor(() => frame()?.querySelector("[data-zmd-link]"), "bare passage in Live mode");
+    ctx.log("visible clipboard link", plain.textContent === mdLink);
+    plain.scrollIntoView({ block: "center" });
+    await ctx.sleep(300);
+    const { left, top } = plain.getClientRects()[0];
+    const doc = frame(), view = doc.defaultView;
+    const click = { bubbles: true, cancelable: true, clientX: left + 4, clientY: top + 5, button: 0 };
+    check(plain.contains(doc.elementFromPoint(click.clientX, click.clientY)), "visible passage link under pointer");
+    for (const type of ["mousedown", "mouseup"]) {
+      if (view.windowUtils) view.windowUtils.sendMouseEvent(type, click.clientX, click.clientY, 0, 1, 0);
+      else doc.elementFromPoint(click.clientX, click.clientY).dispatchEvent(new view.MouseEvent(type, click));
+      await ctx.sleep(70);
+    }
+    await ctx.waitFor(() => win.Zotero_Tabs.selectedID !== pastedID, "plain click changes tabs");
+    const target = await ctx.waitFor(() => [...win.document.querySelectorAll(".zmd-codemirror-iframe")]
+      .find(f => f.contentDocument?.querySelector(".zmd-passage-flash, .zmd-passage-overlay")) ||
+      win.document.querySelector(".zmd-passage-overlay"), "plain click opens and highlights Markdown");
+    check(target && Zotero.ScholarSketch.api.markdown.activePassage(win)?.item.key === standalone.attachmentKey, "plain click reached the correct Markdown tab");
+    win.Zotero_Tabs.close(win.Zotero_Tabs.selectedID);
+    win.Zotero_Tabs.close(pastedID);
+    await ctx.waitFor(() => !pastedTab.isConnected, "pasted note closed");
+    ctx.log("plain click highlighted Markdown");
     await host.open(savedMd.uri);
     const tab = await ctx.waitFor(() => win.document.querySelector(".zotero-markdown-tab-content"), "Markdown editor");
     const tabID = win.Zotero_Tabs.selectedID;

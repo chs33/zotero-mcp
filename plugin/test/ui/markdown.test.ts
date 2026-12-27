@@ -225,3 +225,28 @@ test("callouts: a missing \\end, a hostile label and nesting cannot escape the p
   assert.ok(depth(mdToTree(deep)) <= 40);
   assert.deepEqual(tagsOf("\\begin{proof}\nno end"), ["callout", "p"]);
 });
+
+test("a long fenced prompt stays literal and its following citation stays clickable", () => {
+  const href = "zotero://open/library/items/BOOK0001?quote=Last%20sentence.";
+  const body = "# Prompt\n" + "## Step\n\n**literal**\n\n".repeat(510) + "End of prompt.";
+  for (const fence of ["```", "~~~~", "````"]) {
+    const content = body + (fence.length > 3 ? "\n```\nsample\n```" : "");
+    const prefix = "Before.\n\n" + fence + "markdown\n" + content;
+    const result = mdToTree(prefix + "\n" + fence + "\n\nAfter. [source](" + href + ")");
+    assert.deepEqual(result.map(n => typeof n === "string" ? n : n.tag), ["p", "codeblock", "p"]);
+    assert.deepEqual([...walk(result)].find(n => n.tag === "codeblock")?.kids, [content]);
+    assert.equal([...walk(result)].find(n => n.tag === "cite")?.attrs?.href, href);
+    for (const partial of [7999, 8001, 8173, prefix.length]) {
+      const blocks = mdToTree(prefix.slice(0, partial));
+      assert.deepEqual(blocks.map(n => typeof n === "string" ? n : n.tag), ["p", "codeblock"]);
+    }
+  }
+});
+
+test("a long SVG is a single drawing even with long prose on each side", () => {
+  const prose = "Some words.\n\n".repeat(750);
+  const drawing = '<svg viewBox="0 0 20 20">\n' + '<path d="M1 2 H3"/>\n'.repeat(520) + "</svg>";
+  const doc = prose + "```svg\n" + drawing + "\n```\n\n" + prose;
+  const blocks = [...walk(mdToTree(doc))].filter(n => ["diagram","codeblock"].includes(n.tag));
+  assert.deepEqual(blocks, [{ tag: "diagram", kids: [drawing] }]);
+});

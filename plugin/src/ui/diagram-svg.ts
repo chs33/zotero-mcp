@@ -8,7 +8,7 @@
 //             href only to "#id", url() only to "#id", ids namespaced per diagram so they cannot reach the panel's own
 //   colours   only palette NAMES survive (they become the panel's CSS variables); a literal colour is mapped to the
 //             nearest name by lightness and hue, so a diagram always follows the theme and the user's accent
-import { decodeEntities } from "./markdown.ts";
+import { decodeEntities } from "./entities.ts";
 
 export interface SvgEl { tag: string; attrs: Record<string, string>; kids: SvgNode[] }
 export type SvgNode = SvgEl | string;
