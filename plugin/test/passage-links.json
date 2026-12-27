@@ -1,0 +1,148 @@
+[
+  {
+    "url": "zotero://open-pdf/library/items/PDF23456?page=8&quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "application/pdf",
+    "writeForm": true,
+    "desktopLocation": {
+      "pageIndex": 7
+    }
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/PDF23456?page=8&quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "application/pdf",
+    "writeForm": true,
+    "desktopLocation": {
+      "pageIndex": 7
+    }
+  },
+  {
+    "url": "zotero://open-pdf/library/items/EPUB2345?cfi=epubcfi%28%2F6%2F4%21%2F4%2F2%2C%2F1%3A10%2C%2F1%3A85%29&quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "application/epub+zip",
+    "writeForm": true,
+    "desktopLocation": {
+      "position": {
+        "type": "FragmentSelector",
+        "conformsTo": "http://www.idpf.org/epub/linking/cfi/epub-cfi.html",
+        "value": "epubcfi(/6/4!/4/2,/1:10,/1:85)"
+      }
+    }
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/EPUB2345?cfi=epubcfi%28%2F6%2F4%21%2F4%2F2%2C%2F1%3A10%2C%2F1%3A85%29&quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "application/epub+zip",
+    "writeForm": true,
+    "desktopLocation": {
+      "position": {
+        "type": "FragmentSelector",
+        "conformsTo": "http://www.idpf.org/epub/linking/cfi/epub-cfi.html",
+        "value": "epubcfi(/6/4!/4/2,/1:10,/1:85)"
+      }
+    }
+  },
+  {
+    "url": "zotero://open-pdf/library/items/HTML2345?sel=article%20%3E%20p&quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "text/html",
+    "writeForm": true,
+    "desktopLocation": {
+      "position": {
+        "type": "CssSelector",
+        "value": "article > p"
+      }
+    }
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/HTML2345?sel=article%20%3E%20p&quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "text/html",
+    "writeForm": true,
+    "desktopLocation": {
+      "position": {
+        "type": "CssSelector",
+        "value": "article > p"
+      }
+    }
+  },
+  {
+    "url": "zotero://open/library/items/MARK2345?quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "text/markdown",
+    "writeForm": true,
+    "desktopLocation": null
+  },
+  {
+    "url": "zotero://open/groups/42/items/MARK2345?quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "text/markdown",
+    "writeForm": true,
+    "desktopLocation": null
+  },
+  {
+    "url": "zotero://open-pdf/library/items/PDF23456?annotation=ANNO2345",
+    "contentType": "application/pdf",
+    "writeForm": true,
+    "desktopLocation": {
+      "annotationID": "ANNO2345"
+    }
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/PDF23456?annotation=ANNO2345",
+    "contentType": "application/pdf",
+    "writeForm": true,
+    "desktopLocation": {
+      "annotationID": "ANNO2345"
+    }
+  },
+  {
+    "url": "zotero://open-pdf/library/items/EPUB2345?annotation=ANNO2345",
+    "contentType": "application/epub+zip",
+    "writeForm": true,
+    "desktopLocation": {
+      "annotationID": "ANNO2345"
+    }
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/EPUB2345?annotation=ANNO2345",
+    "contentType": "application/epub+zip",
+    "writeForm": true,
+    "desktopLocation": {
+      "annotationID": "ANNO2345"
+    }
+  },
+  {
+    "url": "zotero://open-pdf/library/items/HTML2345?annotation=ANNO2345",
+    "contentType": "text/html",
+    "writeForm": true,
+    "desktopLocation": {
+      "annotationID": "ANNO2345"
+    }
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/HTML2345?annotation=ANNO2345",
+    "contentType": "text/html",
+    "writeForm": true,
+    "desktopLocation": {
+      "annotationID": "ANNO2345"
+    }
+  },
+  {
+    "url": "zotero://open-pdf/library/items/EPUB2345?quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "application/epub+zip",
+    "writeForm": true,
+    "desktopLocation": null
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/EPUB2345?quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "application/epub+zip",
+    "writeForm": true,
+    "desktopLocation": null
+  },
+  {
+    "url": "zotero://open-pdf/library/items/HTML2345?quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "text/html",
+    "writeForm": true,
+    "desktopLocation": null
+  },
+  {
+    "url": "zotero://open-pdf/groups/42/items/HTML2345?quote=The%20response%20doubled%20in%20seven%20days",
+    "contentType": "text/html",
+    "writeForm": true,
+    "desktopLocation": null
+  }
+]
